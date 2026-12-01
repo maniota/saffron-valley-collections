@@ -71,6 +71,8 @@ auth.py                sign-in: PBKDF2 password hashes from Streamlit Secrets, f
 mailer.py              sends one email through Resend (the only network write; admin only, test mode by default)
   recon/outreach.py    which email each open invoice is due (schedule) and the drafted text
   recon/invoice_pdf.py one-page invoice summary PDF from the sales register (in memory, no extra library)
+advisor.py             asks Claude for a second look (read-only: no tools; only with an Anthropic key)
+  recon/second_look.py what Claude reads, the answer format, and the check of every citation against the files
   pipeline.py          files -> all outputs
 data/inputs/           the folder as received on 1 Dec (fallback when Drive is unreachable)
 data/supplementary/    Northstar 28 to 30 Nov from Meera's email
@@ -116,6 +118,27 @@ test_recipient = "you@your-verified-domain.com"
 The sending domain must be verified in Resend. Customer addresses come from `data/config/customer_contacts.csv`
 (empty: the masters have contact names but no emails, and none are guessed). Keep `test_mode` on while the data
 is the dummy data.
+
+## Claude's second look (optional: needs an Anthropic API key)
+
+The fixed rules only catch what someone thought of in advance. With a key, a **Claude's second look** tab appears.
+Claude reads every input file (with row numbers) and what the rules concluded. It then lists what else doesn't look
+right: a new kind of fraud, an odd pattern, a messy file. Each finding must cite a file, a row and a quote copied from
+that row, and the app looks every quote up in the real file. A finding the files don't back is shown as **Couldn't
+verify**, not taken on trust. A person marks each finding *To check*, *Not an issue* or *Confirmed*. There is also an
+**Ask Claude about this data** box, whose answers are checked the same way.
+
+Claude only reads and answers: the request carries no tools, so it can't move money, post to Tally, send email or
+change a file. Data goes to Anthropic's API only when someone presses Run or Ask, and a result is kept per version of
+the data, so the same data isn't paid for twice (a review is roughly $0.20).
+
+```toml
+[anthropic]
+api_key = "sk-ant-..."
+model = "claude-opus-5-5"   # optional; this is the default
+```
+
+Without the key the app is exactly as before: no tab, and nothing is sent anywhere.
 
 ## Run locally
 

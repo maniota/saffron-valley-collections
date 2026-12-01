@@ -16,6 +16,7 @@ from recon.loaders import RawFile, role_for
 from recon.pipeline import ROOT, compute, local_files, read_config, read_settings
 from recon.sources import drive_files
 from recon.text import inr
+import advisor
 import auth
 import mailer
 import ui
@@ -566,6 +567,149 @@ def page_dso():
     st.caption("Counts only the extra money this offer brings in before 31 December, in the account each customer paid "
                "into in November. December's other money in and out isn't known yet, so it isn't guessed.")
 
+# ---------------------------------------------------------------- 5b. Claude's second look (only with an API key)
+@st.cache_resource
+def second_look_store() -> dict:
+    """Reviews and answers by data fingerprint, shared by everyone signed in, so the same data isn't paid for twice."""
+    return {}
+
+
+def _badge(text: str, tone: str) -> str:
+    import html as h
+    fg, bg = ui.TONES[tone]
+    return (f"<span style='display:inline-block;font-size:12px;font-weight:700;padding:3px 10px;border-radius:980px;"
+            f"color:{fg};background:{bg};margin-right:6px'>{h.escape(text)}</span>")
+
+
+def _evidence_html(evs: list[dict]) -> str:
+    import html as h
+    lines = []
+    for e in evs:
+        mark = ("<b style='color:#1E7B34'>✓</b>" if e["ok"] else "<b style='color:#C4000F'>✗</b>")
+        note = f" <span style='color:#B53D00'>({h.escape(e['note'])})</span>" if e["note"] else ""
+        lines.append(f"<div style='font-size:13.5px;margin:3px 0'>{mark} <code>{h.escape(e['file'])}</code> · row {int(e['row'])}"
+                     f" · “{h.escape(e['quote'])}”{note}</div>")
+    return "".join(lines) or "<div style='font-size:13.5px;color:#C4000F'>✗ No evidence given</div>"
+
+
+STATUS_LABEL = {"backed": ("Backed by the files", "green"), "partly": ("Partly backed", "amber"),
+                "unverified": ("Couldn't verify", "red")}
+SEV_TONE = {"high": "red", "medium": "orange", "low": "gray"}
+CALLS = ["To check", "Not an issue", "Confirmed"]
+
+
+def _finding(f: dict, fp: str) -> None:
+    import html as h
+    with st.container(border=True):
+        label, tone = STATUS_LABEL[f["status"]]
+        st.markdown(_badge(f"{f['severity'].title()} risk", SEV_TONE[f["severity"]]) + _badge(f["category"].capitalize(), "blue")
+                    + _badge(label, tone) + (_badge(rs(f["amount_inr"]), "gray") if f["amount_inr"] else ""),
+                    unsafe_allow_html=True)
+        st.markdown(f"<div style='font-size:17px;font-weight:700;margin:2px 0 6px'>{h.escape(f['title'])}</div>"
+                    f"<div style='font-size:14px;line-height:1.5'><b>What Claude saw:</b> {h.escape(f['what_we_saw'])}<br>"
+                    f"<b>Why it matters:</b> {h.escape(f['why_it_matters'])}<br>"
+                    f"<b>What to check:</b> {h.escape(f['what_to_check'])}</div>", unsafe_allow_html=True)
+        st.markdown("<div style='font-size:12.5px;font-weight:700;color:#6E6E73;margin-top:8px'>EVIDENCE, CHECKED AGAINST THE FILES</div>"
+                    + _evidence_html(f["evidence"]), unsafe_allow_html=True)
+        if f["status"] != "backed":
+            st.caption("Claude couldn't point to rows that show all of this. Treat it as a hunch until someone checks the file.")
+        st.segmented_control("Your call", CALLS, default="To check", key=f"sl_{fp}_{f['id']}")
+
+
+def page_second_look():
+    from zoneinfo import ZoneInfo
+
+    from recon import second_look as SL
+    st.subheader("Claude's second look")
+    st.markdown("**The rules only catch what we thought of in advance.** Claude reads every input file and what the rules "
+                "concluded, then points out what else doesn't look right: a new kind of fraud, an odd pattern, a messy "
+                "file. Every finding has to cite a file and a row, and the app checks each one against that file. "
+                "**Claude advises; you decide.** It can't move money, post to Tally or send anything.")
+    context, index, fp = SL.build(files, o, {
+        "sidebar/credit_note_approvals.csv": cn_appr, "sidebar/vendor_bank_verifications.csv": verifs,
+        "sidebar/expected_outflows.csv": outflows})
+    store = second_look_store()
+    rec = store.get(("review", fp))
+    runs = st.session_state.setdefault("sl_runs", 0)
+    c1, c2 = st.columns([1, 3], vertical_alignment="center")
+    go = c1.button("Run it again" if rec else "Run the second look", type="primary", icon=":material/manage_search:",
+                   disabled=runs >= 20, width="stretch")
+    if rec:
+        c2.caption(f"Last run {rec['when']} on this data · {rec['meta']['served_by']} · about "
+                   f"${rec['meta']['cost_usd']:.2f}")
+    else:
+        older = any(k[0] == "review" for k in store)
+        c2.caption(("The data has changed since the last second look. " if older else "")
+                   + "It takes about a minute. The files and results go to Anthropic's API only when someone presses Run.")
+    if go:
+        st.session_state.sl_runs = runs + 1
+        with st.spinner(f"Claude is reading the {len(index)} files and the results. This takes about a minute…"):
+            res, meta, err = advisor.review(claude_cfg, context)
+        if err:
+            st.error(err)
+        else:
+            rec = dict(when=datetime.now(ZoneInfo("Asia/Kolkata")).strftime("%d %b, %H:%M IST"), meta=meta,
+                       summary=res.summary, findings=SL.check_findings(res, index))
+            store[("review", fp)] = rec
+    if rec:
+        new = [f for f in rec["findings"] if not f["already_flagged_by_rules"]]
+        known = [f for f in rec["findings"] if f["already_flagged_by_rules"]]
+        ui.cards([
+            dict(label="New things to check", value=len(new), dot="orange" if new else "green",
+                 sub="that the fixed rules don't already report"),
+            dict(label="High risk", value=sum(f["severity"] == "high" for f in new), dot="red",
+                 sub="look at these first"),
+            dict(label="Backed by the files", value=sum(f["status"] == "backed" for f in new), unit=f"of {len(new)}",
+                 dot="green", sub="every quote found at the row Claude cited"),
+            dict(label="This review cost", value=f"${rec['meta']['cost_usd']:.2f}",
+                 sub=f"{rec['meta']['tokens']:,} tokens · {rec['meta']['served_by']}"),
+        ])
+        st.markdown(f"**Claude's summary:** {rec['summary']}")
+        for f in new:
+            _finding(f, fp)
+        if not new:
+            st.success("Claude found nothing new beyond what the rules already report.")
+        if known:
+            with st.expander(f"Also caught by the rules ({len(known)})"):
+                for f in known:
+                    _finding(f, fp)
+        rows = [dict(severity=f["severity"], category=f["category"], title=f["title"], amount_inr=f["amount_inr"],
+                     backed_by_files=f["status"], what_we_saw=f["what_we_saw"], what_to_check=f["what_to_check"],
+                     evidence="; ".join(f"{e['file']} row {e['row']}: {e['quote']}" + ("" if e["ok"] else " [not found]")
+                                        for e in f["evidence"]),
+                     already_flagged_by_rules=f["already_flagged_by_rules"],
+                     your_call=st.session_state.get(f"sl_{fp}_{f['id']}") or "To check") for f in rec["findings"]]
+        st.download_button("Download the second look (CSV)", pd.DataFrame(rows).to_csv(index=False).encode(),
+                           file_name="claude_second_look.csv", mime="text/csv")
+
+    st.markdown("### Ask Claude about this data")
+    q = st.text_input("Your question", key="sl_q", max_chars=500,
+                      placeholder="e.g. Is anything odd about Kaveri's payments? Why does Metro owe ₹7.88 L?")
+    if st.button("Ask", icon=":material/chat:", disabled=not q.strip() or runs >= 20):
+        st.session_state.sl_runs = runs + 1
+        key = ("ask", fp, q.strip().lower())
+        if key not in store:
+            with st.spinner("Claude is looking…"):
+                ans, meta, err = advisor.ask(claude_cfg, context, q)
+            if err:
+                st.error(err)
+            else:
+                store[key] = dict(answer=ans.answer, confidence=ans.confidence, meta=meta,
+                                  evidence=[SL.check_evidence(e, index) for e in ans.evidence])
+        st.session_state.sl_last_q = key
+    a = store.get(st.session_state.get("sl_last_q"))
+    if a:
+        import html as h
+        with st.container(border=True):
+            st.markdown(_badge(f"{a['confidence'].title()} confidence", {"high": "green", "medium": "amber", "low": "red"}[a["confidence"]])
+                        + f"<div style='font-size:14.5px;line-height:1.55;margin-top:8px'>{h.escape(a['answer'])}</div>",
+                        unsafe_allow_html=True)
+            st.markdown(_evidence_html(a["evidence"]), unsafe_allow_html=True)
+            st.caption(f"{a['meta']['served_by']} · about ${a['meta']['cost_usd']:.2f}")
+    st.caption("Claude reads; it has no tools, so it can't act on anything. Its findings are suggestions for a person "
+               "to check, and nothing here changes a number elsewhere in the app.")
+
+
 # ---------------------------------------------------------------- 6. issues
 def page_issues():
     st.subheader("Problems found in the data")
@@ -613,6 +757,9 @@ overview_cards()
 TABS = [("Bank credits", page_bank_credits), ("Post to Tally", page_tally), ("Who owes what", page_owed),
         ("Stop supply?", page_stop), ("Invoices & reminders", page_outreach), ("Friday payment run", page_payrun), ("DSO target", page_dso),
         ("Data problems", page_issues), ("Downloads", page_downloads), ("Money map", page_money_map)]
+claude_cfg = advisor.config(st)
+if advisor.ready(claude_cfg):  # without a key in Secrets the app is exactly as before: no tab, nothing sent
+    TABS.insert(TABS.index(("Data problems", page_issues)) + 1, ("Claude's second look", page_second_look))
 for tab, (_, render) in zip(st.tabs([name for name, _ in TABS]), TABS, strict=True):
     with tab:
         render()

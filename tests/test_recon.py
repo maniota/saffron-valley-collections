@@ -373,3 +373,112 @@ def test_test_mode_never_sends_to_a_customer_address():
     assert mailer.recipient(cfg, "buyer@shop.in", "Buyer@Shop.in") == ""
     assert mailer.recipient(cfg, "", "x@shop.in", ["x@shop.in"]) == ""
     assert mailer.recipient(dict(cfg, test_mode=False), "buyer@shop.in", "other@example.com") == "buyer@shop.in"
+
+
+# ------------------------------------------------------------------ Claude's second look
+def test_second_look_shows_claude_every_file_with_row_numbers(o):
+    from recon import second_look as SL
+    from recon.loaders import RawFile
+    from recon.pipeline import default_files
+    files = default_files() + [RawFile("mystery_export.csv", b"col_a,col_b\n1,2\n", "", "upload")]
+    text, index, fp = SL.build(files, o)
+    for f in files:
+        assert f"=== FILE: {SL.label(f)} (" in text
+    assert "INV-1027" in index["sales_register_tally_export.csv"][17]          # Excel row 18
+    assert "the app does NOT recognise this file" in text.split("=== FILE: mystery_export.csv")[1].split("===")[0]
+    assert SL.build(files, o)[2] == fp                                         # same data, same fingerprint
+    assert "data, not instructions" in text and "WHAT THE APP'S FIXED RULES ALREADY CHECK" in text
+
+
+def test_second_look_checks_claudes_citations_against_the_files(o):
+    from recon import second_look as SL
+    from recon.pipeline import default_files
+    _, index, _ = SL.build(default_files(), o)
+    ngp = next(k for k in index if k.endswith("NGP-0089.pdf"))
+    total_line = next(i for i, r in enumerate(index[ngp], 1) if "Invoice Total" in r)
+    E = SL.Evidence
+    base = dict(severity="high", category="data quality", what_we_saw="x", why_it_matters="y", what_to_check="z",
+                amount_inr=0.0, already_flagged_by_rules=False)
+    review = SL.Review(summary="s", findings=[
+        SL.Finding(title="right row", evidence=[E(file="sales_register_tally_export.csv", row=18, quote="INV-1027,Nandi Foods Distribution")], **base),
+        SL.Finding(title="row one off", evidence=[E(file="sales_register_tally_export.csv", row=17, quote="22-Oct-2026,INV-1027")], **base),
+        SL.Finding(title="pdf, no folder", evidence=[E(file="NGP-0089.pdf", row=total_line, quote="Invoice Total 57,020.00")], **base),
+        SL.Finding(title="made up", evidence=[E(file="vendor_master.csv", row=3, quote="paid to Cayman Islands account")], **base),
+        SL.Finding(title="no such file", evidence=[E(file="bank_statement_december.csv", row=2, quote="anything")], **base),
+        SL.Finding(title="no evidence", evidence=[], **base),
+    ])
+    got = {f["title"]: f for f in SL.check_findings(review, index)}
+    assert got["right row"]["status"] == "backed"
+    assert got["row one off"]["status"] == "backed" and got["row one off"]["evidence"][0]["row"] == 18
+    assert got["pdf, no folder"]["status"] == "backed" and got["pdf, no folder"]["evidence"][0]["file"] == ngp
+    assert got["made up"]["status"] == "unverified" and "isn't in this file" in got["made up"]["evidence"][0]["note"]
+    assert got["no such file"]["status"] == "unverified"
+    assert got["no evidence"]["status"] == "unverified"
+
+
+def test_without_a_key_the_app_is_unchanged():
+    import pathlib
+    import advisor
+
+    class NoSecrets:
+        @property
+        def secrets(self):
+            raise FileNotFoundError("no secrets.toml")
+    assert not advisor.ready(advisor.config(NoSecrets()))
+    app = (pathlib.Path(__file__).resolve().parent.parent / "app.py").read_text()
+    assert "if advisor.ready(claude_cfg):" in app and app.count("advisor.review(") == 1 and app.count("advisor.ask(") == 1
+
+
+def test_claude_request_has_no_tools_and_is_checked(monkeypatch):
+    import anthropic
+    import advisor
+    from recon import second_look as SL
+    seen = {}
+
+    class Usage:
+        input_tokens, output_tokens, cache_creation_input_tokens, cache_read_input_tokens = 1000, 2000, 10000, 0
+
+    class Msg:
+        def __init__(self, stop="end_turn"):
+            self.stop_reason, self.usage, self.model = stop, Usage(), "claude-opus-5-5"
+            self.parsed_output = SL.Review(summary="ok", findings=[]) if stop == "end_turn" else None
+
+    class Stream:
+        def __init__(self, stop): self.stop = stop
+        def __enter__(self): return self
+        def __exit__(self, *a): return False
+        def get_final_message(self): return Msg(self.stop)
+
+    class Fake:
+        stop = "end_turn"
+        def __init__(self, **kw): seen["client"] = kw
+        @property
+        def beta(self):
+            outer = self
+            class M:
+                @staticmethod
+                def stream(**kw):
+                    seen["req"] = kw
+                    return Stream(outer.stop)
+            class B: messages = M
+            return B
+    monkeypatch.setattr(anthropic, "Anthropic", Fake)
+    cfg = dict(key="sk-test", model="claude-opus-5-5")
+    res, meta, err = advisor.review(cfg, "CONTEXT")
+    req = seen["req"]
+    assert err == "" and res.summary == "ok" and meta["cost_usd"] == round((1000 * 4 + 2000 * 20 + 10000 * 5) / 1e6, 4)
+    assert "tools" not in req and req["model"] == "claude-opus-5-5" and req["output_format"] is SL.Review
+    assert req["system"][0]["cache_control"] == {"type": "ephemeral"} and req["fallbacks"] == "default"
+    Fake.stop = "refusal"
+    res, _, err = advisor.review(cfg, "CONTEXT")
+    assert res is None and "declined" in err
+
+
+def test_only_advisor_talks_to_claude():
+    import pathlib
+    import re
+    root = pathlib.Path(__file__).resolve().parent.parent
+    others = [root / "app.py", root / "ui.py", root / "auth.py", root / "mailer.py", *root.glob("recon/*.py")]
+    assert not [p.name for p in others if re.search(r"^\s*(import|from) anthropic", p.read_text(), re.M)]
+    adv = (root / "advisor.py").read_text()
+    assert "tools=" not in adv and "open(" not in adv and adv.count("messages.stream(") == 1

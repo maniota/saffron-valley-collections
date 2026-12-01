@@ -194,6 +194,15 @@ After the Rs 38,210 electricity debit, releasing Rs 6,64,700 leaves Northstar at
 - In test mode the admin can send the test to another of their own addresses. The app refuses any address that belongs to a customer.
 - The sender address and API key live in the app's Secrets, not in the public repo.
 
+## 4c. Claude's second look (added after the brief)
+- **Why:** the rules catch only the problems someone thought of: duplicates, look-alike email domains, totals that don't add up. A finance team also needs something that notices what nobody anticipated: a new fraud pattern, an odd timing, a file that isn't shaped the way it should be. That is judgment over the whole month at once, which suits a language model, and is hard to write as rules.
+- **What it does:** one request to Claude (Opus 5.5) with every input file, with row numbers, plus what the rules concluded and a list of what they already check, so it looks for the gaps. It answers in a fixed format: up to 8 findings, each with a severity, a category, the amount at stake, what to check, and evidence (file, row, quote).
+- **How its answers are checked:** the app looks each quote up in the file it names, at that row or a row or two away, and marks the finding *Backed by the files*, *Partly backed* or *Couldn't verify*. Findings the rules already report go under a separate heading. This is how you tell when the model is wrong: an unbacked finding is shown as a hunch, never as a fact.
+- **A person decides:** each finding gets *To check*, *Not an issue* or *Confirmed*, and the list downloads as a CSV. Nothing Claude says changes a number elsewhere in the app.
+- **Guardrails:** Claude has no tools, so it can only answer. Everything in the files is labelled as data, not instructions, so a narration that "tells" Claude to do something is reportable, not obeyed. Its text is HTML-escaped on the page. Without a key in Secrets the tab doesn't exist and nothing is sent.
+- **Cost and data:** the data is sent to Anthropic's API only when someone presses Run or Ask. Each result is kept per version of the data, for everyone signed in, so it isn't paid for twice. A review costs about $0.20 and a question a few cents; each session is capped at 20 requests. With a real client, the data-handling terms would be Meera's call before switching it on.
+- **Tests:** what Claude reads, the citation checker (right row, a row off, a made-up quote, an unknown file, no evidence), the request having no tools, a refusal, and the no-key case. They run without a key or network.
+
 ## 4b. Known limits (found in code review, not fixed before the deadline)
 - When cash is short, the floor logic pays whatever fits in priority order; with a much higher floor it can defer an MSME bill while paying a smaller non-MSME one. It should defer from the lowest priority up and flag any deferral that makes a bill late.
 - "Receivables as of" other than 30 Nov is only partly supported: invoices after the cut-off are excluded and there's no division by zero, but the DSO plan's December dates are fixed.
