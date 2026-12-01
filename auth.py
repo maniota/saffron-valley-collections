@@ -63,31 +63,39 @@ def gate(st, ui) -> str:
     if st.session_state.get("auth_user"):
         return st.session_state.auth_user
     users = configured_users(st)
-    ui.login_screen_css()
-    _, mid, _ = st.columns([1, 1.15, 1])
-    with mid:
-        ui.login_header()
-        if not users:
-            st.error("Sign-in isn't set up yet, so the app stays locked. Add a user under [auth.users] in the "
-                     "app's Secrets (see auth.py).")
-            st.stop()
-        wait = st.session_state.get("auth_locked_until", 0) - time.time()
-        with st.form("login", border=False):
-            username = st.text_input("Username", autocomplete="username")
-            password = st.text_input("Password", type="password", autocomplete="current-password")
-            submitted = st.form_submit_button("Sign in", type="primary", width="stretch", disabled=wait > 0)
-        if wait > 0:
-            st.warning(f"Too many attempts. Try again in {int(wait) + 1} seconds.")
-        elif submitted:
-            if check(users, username, password):
-                st.session_state.auth_user = username.strip().lower()
-                st.session_state.pop("auth_fails", None)
-                st.rerun()
-            fails = st.session_state.get("auth_fails", 0) + 1
-            st.session_state.auth_fails = fails
-            if fails >= MAX_TRIES:
-                st.session_state.auth_locked_until = time.time() + COOL_DOWN
-                st.session_state.auth_fails = 0
-            st.error("That username and password don't match.")
-        ui.login_footer()
+    # The whole sign-in screen (its styling included) lives in one placeholder. On success it's cleared at once and
+    # the app carries on in the same run: no rerun, so no leftover sign-in fields linger while the app draws.
+    slot = st.empty()
+    signed_in = None
+    with slot.container():
+        ui.login_screen_css()
+        _, mid, _ = st.columns([1, 1.15, 1])
+        with mid:
+            ui.login_header()
+            if not users:
+                st.error("Sign-in isn't set up yet, so the app stays locked. Add a user under [auth.users] in the "
+                         "app's Secrets (see auth.py).")
+                st.stop()
+            wait = st.session_state.get("auth_locked_until", 0) - time.time()
+            with st.form("login", border=False):
+                username = st.text_input("Username", autocomplete="username")
+                password = st.text_input("Password", type="password", autocomplete="current-password")
+                submitted = st.form_submit_button("Sign in", type="primary", width="stretch", disabled=wait > 0)
+            if wait > 0:
+                st.warning(f"Too many attempts. Try again in {int(wait) + 1} seconds.")
+            elif submitted and check(users, username, password):
+                signed_in = username.strip().lower()
+            elif submitted:
+                fails = st.session_state.get("auth_fails", 0) + 1
+                st.session_state.auth_fails = fails
+                if fails >= MAX_TRIES:
+                    st.session_state.auth_locked_until = time.time() + COOL_DOWN
+                    st.session_state.auth_fails = 0
+                st.error("That username and password don't match.")
+            ui.login_footer()
+    if signed_in:
+        slot.empty()
+        st.session_state.auth_user = signed_in
+        st.session_state.pop("auth_fails", None)
+        return signed_in
     st.stop()
