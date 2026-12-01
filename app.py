@@ -13,7 +13,7 @@ import streamlit as st
 import streamlit.components.v1 as components
 
 from recon import decisions as dec
-from recon import dso_plan, exports, moneymap, outreach, tally, viz
+from recon import dso_plan, edits, evidence, exports, moneymap, outreach, tally, viz
 from recon.loaders import RawFile, role_for
 from recon.pipeline import ROOT, compute, local_files, read_config, read_settings
 from recon.sources import drive_files
@@ -72,18 +72,7 @@ def cur(text):
 
 def with_edits(base: pd.DataFrame, key: str) -> pd.DataFrame:
     """A data editor's table as edited so far, readable before the editor itself is drawn further down the page."""
-    ed = st.session_state.get(key)
-    if not isinstance(ed, dict):
-        return base
-    df = base.copy().reset_index(drop=True)
-    for i, change in ed.get("edited_rows", {}).items():
-        for col, v in change.items():
-            if col in df.columns and int(i) < len(df):
-                df.loc[int(i), col] = v
-    df = df.drop(index=[int(i) for i in ed.get("deleted_rows", []) if int(i) < len(df)])
-    if ed.get("added_rows"):
-        df = pd.concat([df, pd.DataFrame(ed["added_rows"])], ignore_index=True)
-    return df.reset_index(drop=True)
+    return edits.apply_edits(base, st.session_state.get(key))
 
 
 @st.cache_data(ttl=300, show_spinner=False)
@@ -168,6 +157,11 @@ for u in uploads or []:
         files = [f for f in files if role_for(f.name, f.folder) != role]
     files.append(RawFile(u.name, u.getvalue(), "nagpur_branch_invoices" if role == "branch_invoice" else "", "upload"))
     source_note += f" + upload {u.name}"
+
+# Edits made on Data problems ("Open or edit a file") replace that file for this session, before anything is worked out.
+files, EDIT_BASE, edited_names = edits.apply_to_files(files, {k[6:]: v for k, v in SS.items() if str(k).startswith("edit::")})
+for name in edited_names:
+    source_note += f" + edited {name}"
 
 if first_load:
     ui.loading(loader, 1, "Matching bank credits to invoices",
@@ -860,7 +854,26 @@ def claude_panel(kinds: set, heading: str) -> None:
 def page_issues():
     st.subheader("Problems found in the data")
     claude_panel({"file", "unreadable", "processing"}, "on the files and rows the app couldn't use")
-    show_viz(viz.problem_rows(o), 760)
+    data = viz.problem_rows(o)
+    evidence.attach(data, files, {r.bill_no: f"{r.reason} {getattr(r, 'checks', '')}" for r in pr.itertuples()})
+    show_viz(data, 760)
+    section("Open or edit a file", "Fix a problem at its source: edit a cell, add a row or delete one, and every tab "
+                                   "updates straight away. Row numbers match the file in Excel. Edits last for this "
+                                   "session; download the file to put the fixed copy back in the Drive folder.")
+    for name, base in EDIT_BASE.items():
+        key = f"edit::{name}"
+        changed = edits.changed(SS.get(key))
+        with st.expander(name):  # the label stays the same, so an edit doesn't close it
+            shown = base.copy()
+            shown.index = range(2, len(shown) + 2)  # Excel's row numbers: the header is row 1
+            st.data_editor(shown, key=key, num_rows="dynamic", width="stretch", hide_index=False,
+                           column_config={"_index": st.column_config.NumberColumn("Row", disabled=True, width=56)})
+            st.caption("Edited in this session: every tab is using this copy." if changed else
+                       "Double-click a cell to change it. Use the + below the table to add a row, or tick rows and "
+                       "press the bin to delete them.")
+            st.download_button("Download this file" + (" (edited)" if changed else ""),
+                               with_edits(base, key).to_csv(index=False).encode(), file_name=name, mime="text/csv",
+                               key=f"dl::{name}")
     iss = pd.DataFrame(o.inputs.issues)
     if len(iss):
         st.markdown("**Every problem found in the files**")

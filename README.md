@@ -19,7 +19,7 @@ run, and what it would take to reach the DSO target.
 | Bank credits | All 26 November credits, the 5 that need a person, and a **Decisions** list to record what was decided |
 | Post to Tally | The receipt entries as an import file for the accountant (the app never posts) |
 | Who owes what | Each customer's balance by how overdue it is |
-| Data problems | Every problem found in the files, and what to do about it |
+| Data problems | Every problem found in the files and what to do. Open a line to see the file rows or PDF it comes from, with the problem circled; edit any file in place and every tab updates |
 | Reminders | A calendar of invoice and reminder emails; today's are written and sent from here (admin only) |
 | Stop supply? | Who to stop supplying, and why |
 | Friday payment run | A payment proposal that keeps Northstar above ₹10 L and holds anything suspicious |
@@ -63,7 +63,7 @@ pip install -r requirements.txt pytest
 brew install tesseract                     # only needed for scanned invoices
 python scripts/hash_password.py reviewer >> .streamlit/secrets.toml   # creates a local sign-in
 streamlit run app.py
-pytest -q                                  # 59 tests on this dataset
+pytest -q                                  # 62 tests on this dataset
 python scripts/build_outputs.py            # rebuilds outputs/
 ```
 

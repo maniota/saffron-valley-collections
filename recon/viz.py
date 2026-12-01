@@ -175,7 +175,8 @@ def dsobars(o) -> dict:
 
 # ------------------------------------------------------------------ data problems, as pictures
 PROBLEM_GROUPS = [
-    ("twice", "Counted or paid twice", "The same thing appears two times. Counting or paying both would be wrong."),
+    ("paid", "Paid twice", "Money that has been paid twice, or would be if the bill were paid again."),
+    ("counted", "Counted twice", "The same invoice, customer or bill entered two times. Counting both would be wrong."),
     ("wrong", "Wrong or missing", "A number that doesn't add up, a document that's missing, or an ID that doesn't match."),
     ("late", "Not paid yet, and late", "Invoices past their due date that nobody has paid."),
     ("check", "Needs a check", "Not wrong yet, but someone should confirm it before it's trusted."),
@@ -205,13 +206,13 @@ def problems(o) -> dict:
         base = dict(severity=sev, item=item, issue=issue, impact=first, todo=action)
         if "appears twice" in issue:
             amt = _nums(impact.split("by")[-1])
-            cards.append(dict(base, group="twice", kind="dup_doc", title="Same invoice listed twice",
+            cards.append(dict(base, group="counted", kind="dup_doc", title="Same invoice listed twice",
                               who=who_of(item), doc=item, money=_money(amt[0]) if amt else "",
                               result="Counted once"))
         elif "Same customer entered twice" in issue:
             recs = re.findall(r"(C\d+) '([^']+)' (\d+) days", issue)
             keep = re.search(r"one customer, (C\d+), on (\d+)", impact)
-            cards.append(dict(base, group="twice", kind="dup_customer", title="Same customer set up twice",
+            cards.append(dict(base, group="counted", kind="dup_customer", title="Same customer set up twice",
                               who=short(recs[0][1], 26) if recs else item,
                               records=[dict(code=c, name=n, days=d) for c, n, d in recs],
                               result=f"Treated as one: {keep.group(1)}, {keep.group(2)} days" if keep else ""))
@@ -262,7 +263,7 @@ def problems(o) -> dict:
             f = m.loc[first.group(1)]
             pays.append(dict(date=f"{f.date:%d %b}", amount=_money(f.amount), ref=f.ref, tone="green"))
         pays.append(dict(date=f"{r.date:%d %b}", amount=_money(r.amount), ref=r.ref, tone="red"))
-        cards.append(dict(group="twice", kind="paid_twice", severity="High", title="Customer paid the same invoice twice",
+        cards.append(dict(group="paid", kind="paid_twice", severity="High", title="Customer paid the same invoice twice",
                           who=short(r.customer, 26), doc=r.invoices, payments=pays, money=_money(r.amount),
                           impact=f"{_money(r.amount)} came in a second time for {r.invoices}.", todo=_clean(r.action),
                           issue=_clean(r.reason), item=r.ref))
@@ -274,13 +275,13 @@ def problems(o) -> dict:
             continue
         if why.startswith("Duplicate of"):
             other = re.search(r"Duplicate of (B-\d+)", why).group(1)
-            cards.append(dict(group="twice", kind="bill_twice", severity="High", title="Same vendor bill entered twice",
+            cards.append(dict(group="counted", kind="bill_twice", severity="High", title="Same vendor bill entered twice",
                               who=short(r.vendor, 26), bills=[other, r.bill_no], doc=r.vendor_invoice,
                               money=_money(r.bill_amount), impact=f"Paying both would pay {_money(r.bill_amount)} twice.",
                               todo="Pay once; cancel the copy.", issue=why, item=r.bill_no))
         elif why.startswith("Already paid"):
             when = re.search(r"Already paid on (\d+ \w+)", why)
-            cards.append(dict(group="twice", kind="bill_paid", severity="High", title="Bill already paid, still open",
+            cards.append(dict(group="paid", kind="bill_paid", severity="High", title="Bill already paid, still open",
                               who=short(r.vendor, 26), doc=r.bill_no, money=_money(r.bill_amount),
                               paid_on=when.group(1) if when else "", impact="Paying it on Friday would pay it twice.",
                               todo="Close the bill in the books.", issue=why, item=r.bill_no))
@@ -325,7 +326,7 @@ def problems(o) -> dict:
     return dict(type="problems", groups=groups, counts=counts, total=len(cards))
 
 
-PROBLEM_TAGS = {"twice": ("Paid / counted twice", "red"), "wrong": ("Wrong or missing", "orange"),
+PROBLEM_TAGS = {"paid": ("Paid twice", "red"), "counted": ("Counted twice", "purple"), "wrong": ("Wrong or missing", "orange"),
                 "late": ("Late", "amber"), "check": ("Check", "accent")}
 
 

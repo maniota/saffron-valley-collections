@@ -248,7 +248,7 @@ def test_problem_board_pictures_each_problem(o):
     assert any(c["kind"] == "fraud" and c["fake"] == "sharma-packagng.in" for c in cards)
     late = next(c for c in cards if c["kind"] == "late")
     assert late["rows"][0]["name"].startswith("Vidarbha") and late["rows"][0]["days"] == 36
-    assert all(c["title"] and c["group"] in {"twice", "wrong", "late", "check"} for c in cards)
+    assert all(c["title"] and c["group"] in {"paid", "counted", "wrong", "late", "check"} for c in cards)
 
 
 def test_problem_list_is_one_plain_line_each(o):
@@ -259,6 +259,59 @@ def test_problem_list_is_one_plain_line_each(o):
     assert ("Patil & Sons", "Paid INV-1012 twice (06 Nov and 20 Nov)") in lines
     assert ("Vidarbha Trading Co", "INV-1011 is 36 days late (past the stop line)") in lines
     assert all(len(r["what"]) <= 80 for r in p["rows"])          # short enough to read at a glance
+
+
+def test_paid_twice_and_counted_twice_are_separate_tags(o):
+    from recon import viz
+    tags = {r["what"]: r["tag"] for r in viz.problem_rows(o)["rows"]}
+    assert tags["Paid INV-1012 twice (06 Nov and 20 Nov)"] == "Paid twice"
+    assert tags["INV-1027 is in the Tally export twice"] == "Counted twice"
+    assert tags["Bill B-509 is a copy of B-508"] == "Counted twice"
+    assert not any("/" in t for t in tags.values())
+
+
+def _evidence(o, files):
+    from recon import evidence, viz
+    data = viz.problem_rows(o)
+    evidence.attach(data, files, {r.bill_no: f"{r.reason} {r.checks}" for r in o.payment_run.itertuples()})
+    return {r["what"]: r["ev"] for r in data["rows"]}
+
+
+def test_every_problem_shows_the_file_it_comes_from(o):
+    """Data problems: each line opens to the real rows (or the PDF), found from the problem's own references."""
+    ev = _evidence(o, default_files())
+    assert all(ev.values())                                              # all 19 lines find their source
+    dup = ev["INV-1027 is in the Tally export twice"][0]
+    assert dup["file"] == "sales_register_tally_export.csv" and dup["where"] == "rows 18, 19"
+    hit = [r for r in dup["rows"] if r.get("tone")]
+    assert [r["n"] for r in hit] == [18, 19] and all(r["keys"] == [1] for r in hit)   # the voucher no. is circled
+    approve = ev["Bill B-510 has no approval"][0]
+    assert approve["file"] == "ap_open_bills.csv"
+    row = next(r for r in approve["rows"] if r.get("tone"))
+    assert [approve["header"][k] for k in row["keys"]] == ["Approved By"]
+    pdf = ev["NGP-0089 total is ₹2,000 too high (should be ₹55,020)"][0]
+    assert pdf["kind"] == "img" and pdf["src"].startswith("data:image/png;base64,") and pdf["hits"] >= 2
+    gap = ev["Invoice NGP-0088 is missing from the series"][0]
+    assert gap["kind"] == "files" and gap["missing"] == ["NGP-0088"] and "NGP-0089.pdf" in gap["names"]
+
+
+def test_edits_to_a_file_change_every_result():
+    """Open or edit a file: deleting the duplicated register row clears that problem; an added invoice is chased."""
+    from recon import edits
+    files = default_files()
+    sr = next(f for f in files if f.name.startswith("sales_register"))
+    base = edits.read_table(sr)
+    assert list(base.iloc[16:18]["Voucher No"]) == ["INV-1027", "INV-1027"]         # Excel rows 18 and 19
+    new = dict(zip(base.columns, ["25-Nov-2026", "INV-1099", "Om Sai Supermarkets", "27AANFO5528J1ZR",
+                                  "10000.00", "250.00", "250.00", "0.00", "10500.00"]))
+    state = {"edited_rows": {"0": {"Party Name": base.loc[0, "Party Name"]}}, "deleted_rows": [17],
+             "added_rows": [dict(new, _index=99)]}
+    out, bases, edited = edits.apply_to_files(files, {sr.name: state})
+    assert edited == [sr.name] and sr.name in bases and len(out) == len(files)
+    o2 = compute(out)
+    assert not any("INV-1027 appears twice" in i["issue"] for i in o2.inputs.issues)
+    assert "INV-1099" in set(o2.ageing.invoice_no)
+    assert edits.apply_edits(base, None) is base and not edits.changed({"edited_rows": {}})
 
 
 def test_electricity_is_assumed_from_november(o):
