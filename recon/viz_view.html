@@ -88,36 +88,30 @@
   .pitem .prow:hover .chev { color:var(--accent); background:var(--pt-accent); }
   .pitem.open .chev { transform:rotate(180deg); color:var(--accent); background:var(--pt-accent); }
   .pitem .prow:focus-visible { outline:2px solid var(--accent); outline-offset:-2px; }
-  .pdet { display:none; padding:4px 6px 18px 18px; border-bottom:1px solid var(--hair); }
-  .pitem.open .pdet { display:grid; gap:12px; }
-  .pwhy { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:12px; font-size:13.5px; line-height:1.5; }
-  .pwhy div { padding:10px 12px; border-radius:12px; background:var(--pt-gray); }
-  .pwhy b { display:block; font-size:11px; letter-spacing:.06em; text-transform:uppercase; margin-bottom:3px; }
-  .pwhy .w b { color:var(--tt-red); } .pwhy .d b { color:var(--tt-green); }
-  .evb { border:1px solid var(--hair); border-radius:14px; padding:12px 14px 14px; display:grid; gap:8px; background:var(--card-solid, transparent); }
-  .evh { display:flex; flex-wrap:wrap; gap:8px 12px; align-items:baseline; }
-  .evf { font:600 13px ui-monospace, "SF Mono", Menlo, monospace; } .evw { font-size:12.5px; font-weight:700; color:var(--tt-red); }
-  .evwhy { font-size:13px; color:var(--ink-sub); }
-  .evscroll { overflow-x:auto; border-radius:10px; border:1px solid var(--hair); }
+  .pdet { display:none; padding:6px 8px 20px; border-bottom:1px solid var(--hair); }
+  .pitem.open .pdet { display:grid; gap:16px; }
+  /* calm on purpose: one bold line says what's wrong and what to do, the files are plain, and only the circle is red */
+  .preason { font-size:14px; font-weight:700; line-height:1.45; color:var(--ink); }
+  .evb { display:grid; gap:6px; }
+  .evh { font-size:12.5px; color:var(--ink2); line-height:1.45; }
+  .evf { font:600 12.5px ui-monospace, "SF Mono", Menlo, monospace; color:var(--ink); }
+  .evscroll { overflow-x:auto; border-radius:10px; border:1px solid var(--hair2); }
   .evt { border-collapse:separate; border-spacing:0; font-size:12.5px; min-width:100%; }
-  .evt th, .evt td { padding:6px 9px; border-bottom:1px solid var(--hair); border-right:1px solid var(--hair); white-space:nowrap; text-align:left; }
-  .evt th { font-weight:600; color:var(--ink3); background:var(--pt-gray); text-align:center; font-size:11.5px; }
-  .evt .rn { color:var(--ink3); text-align:center; background:var(--pt-gray); font-variant-numeric:tabular-nums; width:34px; }
-  .evt tr.hd td { font-weight:700; }
-  .evt tr.gap td { padding:2px 9px; color:var(--ink3); background:var(--pt-gray); }
-  .evt tr.hl td { background:var(--pt-red); } .evt tr.hl.t-orange td { background:var(--pt-orange); }
-  .evt tr.hl.t-amber td { background:var(--pt-amber); } .evt tr.hl.t-accent td { background:var(--pt-accent); }
-  .evt tr.hl.t-purple td { background:var(--pt-purple); }
-  .evt tr.hl td.rn { color:var(--tt-red); font-weight:700; }
-  .evt td.key { position:relative; font-weight:700; color:var(--tt-red); }
-  .evt td.key::after { content:""; position:absolute; inset:-3px -5px; border:2.5px solid var(--tt-red); border-radius:50%;
+  .evt td { padding:6px 10px; border-bottom:1px solid var(--hair); white-space:nowrap; text-align:left; }
+  .evt tr:last-child td { border-bottom:0; }
+  .evt .rn { color:var(--ink3); text-align:right; font-variant-numeric:tabular-nums; width:34px; border-right:1px solid var(--hair); }
+  .evt tr.hd td { font-weight:600; color:var(--ink2); }
+  .evt tr.gap td { padding:0 10px; color:var(--ink3); line-height:14px; }
+  .evt tr.hl td { background:var(--rowhover); }
+  .evt tr.hl td.rn { color:var(--ink); font-weight:700; }
+  .evt td.key { position:relative; font-weight:700; }
+  .evt td.key::after { content:""; position:absolute; inset:-2px -5px; border:2px solid var(--tm-red); border-radius:50%;
     transform:rotate(-2deg); pointer-events:none; }
-  .evt td.key:empty::before { content:"(empty)"; font-weight:600; font-style:italic; }
-  .evimg { display:block; max-width:min(100%, 760px); border-radius:10px; border:1px solid var(--hair); background:#fff; }
+  .evt td.key:empty::before { content:"(empty)"; font-weight:600; font-style:italic; color:var(--ink3); }
+  .evimg { display:block; max-width:min(100%, 760px); border-radius:10px; border:1px solid var(--hair2); background:#fff; }
   .evfiles { display:flex; flex-wrap:wrap; gap:6px; } .evfiles span { font:600 12.5px ui-monospace, Menlo, monospace; padding:4px 9px; border-radius:8px; background:var(--pt-gray); }
-  .evfiles span.miss { color:var(--tt-red); background:var(--pt-red); border:1.5px dashed var(--tt-red); }
-  .evedit { font-size:12.5px; color:var(--ink-sub); }
-  @media (max-width: 700px) { .pwhy { grid-template-columns:1fr; } }
+  .evfiles span.miss { background:transparent; border:1.5px dashed var(--tm-red); }
+  .evnote { font-size:12px; color:var(--ink3); }
   .tip { position:fixed; pointer-events:none; max-width:420px; padding:11px 13px; border-radius:14px; font-size:12.5px; line-height:1.45;
     background:rgba(29,29,31,.94); color:#F5F5F7; box-shadow:0 14px 34px -12px rgba(0,0,0,.55); opacity:0; transition:opacity .12s; z-index:9; }
   .tip .k { color:#A1A1A6; } .tip .todo { color:#7CC0FF; }
@@ -208,13 +202,11 @@ function credits() {
 function problemlist() {
   const tp = k => [`var(--tt-${k})`, `var(--pt-${k})`];
   const TT = { red: tp("red"), orange: tp("orange"), amber: tp("amber"), accent: tp("accent"), purple: tp("purple") };
-  const TONE = k => ["red", "orange", "amber", "accent", "green", "purple"].includes(k) ? k : "red";
   const CHEV = `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 6l4.5 4.5L12.5 6"/></svg>`;
   const table = b => {
-    const head = `<tr><th class="rn"></th>${b.letters.map(l => `<th>${esc(l)}</th>`).join("")}</tr>` +
-      `<tr class="hd"><td class="rn">1</td>${b.header.map(h => `<td>${esc(h)}</td>`).join("")}</tr>`;
-    const body = b.rows.map(r => r.gap ? `<tr class="gap"><td class="rn">⋯</td><td colspan="${b.letters.length}"></td></tr>` :
-      `<tr class="${r.tone ? "hl t-" + TONE(r.tone) : ""}"><td class="rn">${+r.n}</td>` +
+    const head = `<tr class="hd"><td class="rn">1</td>${b.header.map(h => `<td>${esc(h)}</td>`).join("")}</tr>`;
+    const body = b.rows.map(r => r.gap ? `<tr class="gap"><td class="rn">⋯</td><td colspan="${b.header.length}"></td></tr>` :
+      `<tr class="${r.tone ? "hl" : ""}"><td class="rn">${+r.n}</td>` +
       r.cells.map((c, i) => `<td class="${(r.keys || []).includes(i) ? "key" : ""}">${esc(c)}</td>`).join("") + `</tr>`).join("");
     return `<div class="evscroll"><table class="evt">${head}${body}</table></div>`;
   };
@@ -226,16 +218,19 @@ function problemlist() {
   const block = b => {
     const body = b.kind === "table" ? table(b) : b.kind === "files" ? files(b)
       : (typeof b.src === "string" && b.src.startsWith("data:image/png;base64,") ? `<img class="evimg" src="${b.src}" alt="${esc(b.file)}">` : "");
-    return `<div class="evb"><div class="evh"><span class="evf">${esc(b.file)}</span><span class="evw">${esc(b.where)}</span></div>` +
-      (b.why ? `<div class="evwhy">Why this file: ${esc(b.why)}</div>` : "") + body +
-      (b.kind === "table" && b.edit ? `<div class="evedit">To fix it, open <b>${esc(b.edit)}</b> under “Open or edit a file”, below this list.</div>` : "") + `</div>`;
+    return `<div class="evb"><div class="evh"><span class="evf">${esc(b.file)}</span> · ${esc(b.where)}${b.why ? " · " + esc(b.why) : ""}</div>${body}</div>`;
   };
-  const rows = D.rows.map((r, k) => { const [fg, bg] = TT[r.tone] || TT.red;
+  // what's wrong and what to do, as one sentence (without saying the same thing twice)
+  const flat = x => String(x || "").replace(/[.\s]+$/, "").toLowerCase();
+  const reason = r => { const a = String(r.detail || r.what || "").trim(), d = String(r.todo || "").trim();
+    return d && !flat(a).includes(flat(d)) ? `${a.replace(/([^.])$/, "$1.")} ${d}` : a; };
+  const rows = D.rows.map((r, k) => { const [fg, bg] = TT[r.tone] || TT.red; const ev = r.ev || [];
     return `<div class="pitem" data-k="${k}"><div class="prow" role="button" tabindex="0" aria-expanded="false" style="--i:${k}">
       <span class="ptag" style="color:${fg};background:${bg}">${esc(r.tag)}</span><span class="pwho">${esc(r.who)}</span>
       <span class="pwhat">${esc(r.what)}</span><span class="pamt">${esc(r.amount)}</span><span class="chev">${CHEV}</span></div>
-      <div class="pdet"><div class="pwhy"><div class="w"><b>What's wrong</b>${esc(r.detail || r.what)}</div>
-        <div class="d"><b>What to do</b>${esc(r.todo || "")}</div></div>${(r.ev || []).map(block).join("")}</div></div>`; }).join("");
+      <div class="pdet"><div class="preason">${esc(reason(r))}</div>${ev.map(block).join("")}` +
+      (ev.some(b => b.kind === "table") ? `<div class="evnote">To change a file, open it under “Open or edit a file”, below this list.</div>` : "") +
+      `</div></div>`; }).join("");
   card.innerHTML = head(`${D.total} things to fix or check`, "One line each · click a line to see the file it comes from, with what's wrong circled", "") +
     `<div class="chips" style="margin:2px 0 10px">${D.counts.map(c => `<span class="chip" style="color:${TT[c.tone][0]};background:${TT[c.tone][1]}"><b>${c.n}</b> ${esc(c.tag.toLowerCase())}</span>`).join("")}</div>` +
     `<div class="rows">${rows}</div>`;

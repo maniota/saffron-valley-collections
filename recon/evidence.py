@@ -96,7 +96,7 @@ def _table(f, rows: list[list[str]], primary: list[str], secondary: list[str], t
 
 @functools.lru_cache(maxsize=64)
 def _pdf_picture(data: bytes, key_rx: str, support_rx: str, ocr_words: tuple) -> tuple[str, int]:
-    """The PDF's first page with key lines circled in red and supporting lines boxed in green, as a PNG data URI."""
+    """The PDF's first page with key lines circled in red and supporting lines boxed in grey, as a PNG data URI."""
     import pdfplumber
     from PIL import ImageDraw
     res = 130
@@ -122,11 +122,13 @@ def _pdf_picture(data: bytes, key_rx: str, support_rx: str, ocr_words: tuple) ->
         except Exception:
             pass
     draw = ImageDraw.Draw(im, "RGBA")
-    for kind, x0, y0, x1, y1 in boxes:
-        c = (196, 0, 15) if kind == "key" else (30, 123, 52)
-        draw.rounded_rectangle((x0 - 6, y0 - 4, x1 + 6, y1 + 4), radius=6, fill=c + (38,), outline=c + (230,), width=3)
+    for kind, x0, y0, x1, y1 in boxes:  # only the key line is red; the lines that back it up get a quiet grey box
         if kind == "key":
-            draw.ellipse((x0 - 26, y0 - 18, x1 + 26, y1 + 18), outline=(226, 30, 38, 235), width=5)
+            r = (y1 - y0) / 2 + 7  # a red pill round the line: it circles it without cutting into the words
+            draw.rounded_rectangle((x0 - 14, y0 - 7, x1 + 14, y1 + 7), radius=r, outline=(226, 30, 38, 235), width=4)
+        else:
+            draw.rounded_rectangle((x0 - 6, y0 - 4, x1 + 6, y1 + 4), radius=6, fill=(118, 118, 128, 22),
+                                   outline=(110, 110, 118, 170), width=2)
     if boxes:  # trim the blank part of the page below the last highlight
         bottom = int(min(im.height, max(b[4] for b in boxes) + 160))
         im = im.crop((0, 0, im.width, max(bottom, int(im.height * 0.45))))
