@@ -37,6 +37,18 @@ def short_name(name: str) -> str:
     return re.sub(r"\s+(Pvt|Private)?\s*(Ltd|Limited|LLP)\.?$", "", str(name).strip(), flags=re.I)
 
 
+GENERIC_WORDS = {"retail", "traders", "trading", "co", "co.", "agencies", "supermarkets", "distribution", "wholesale",
+                 "stores", "enterprises", "distributors"}
+
+
+def tiny_name(name: str) -> str:
+    """For a calendar pill: 'Vidarbha Trading Co' -> 'Vidarbha', 'Metro FreshMart Retail Pvt Ltd' -> 'Metro FreshMart'."""
+    words = short_name(name).split()
+    while len(words) > 1 and words[-1].lower() in GENERIC_WORDS:
+        words.pop()
+    return " ".join(words)
+
+
 def lakh_num(x: float) -> str:
     return f"₹{round(x / 1e5 + 1e-9, 2):,.2f}"
 
@@ -56,53 +68,71 @@ def cur(text):
     return text.replace("Rs ", "₹") if isinstance(text, str) else text
 
 
+def with_edits(base: pd.DataFrame, key: str) -> pd.DataFrame:
+    """A data editor's table as edited so far, readable before the editor itself is drawn further down the page."""
+    ed = st.session_state.get(key)
+    if not isinstance(ed, dict):
+        return base
+    df = base.copy().reset_index(drop=True)
+    for i, change in ed.get("edited_rows", {}).items():
+        for col, v in change.items():
+            if col in df.columns and int(i) < len(df):
+                df.loc[int(i), col] = v
+    df = df.drop(index=[int(i) for i in ed.get("deleted_rows", []) if int(i) < len(df)])
+    if ed.get("added_rows"):
+        df = pd.concat([df, pd.DataFrame(ed["added_rows"])], ignore_index=True)
+    return df.reset_index(drop=True)
+
+
 @st.cache_data(ttl=300, show_spinner=False)
 def fetch_drive(url: str, nonce: int):
     files = drive_files(url)
     return [(f.name, f.data, f.folder, f.origin) for f in files], datetime.now().strftime("%d %b %Y, %H:%M")
 
 
-# ---------------------------------------------------------------- sidebar: inputs
-with st.sidebar:
-    st.header("Inputs")
-    mode = st.radio("Source", ["Google Drive folder (live)", "Bundled copy (as received 1 Dec)"], index=0,
-                    help="Live mode re-reads the shared folder when you press Refresh, or on your next click once 5 minutes have "
-                         "passed. Nothing refreshes on a timer.")
-    folder = st.text_input("Drive folder link", DEFAULT_FOLDER, disabled=mode.startswith("Bundled"))
-    if "nonce" not in st.session_state:
-        st.session_state.nonce = 0
-    if st.button("Refresh now", width="stretch"):
-        st.session_state.nonce += 1
-    uploads = st.file_uploader("Add or replace files (CSV / PDF)", accept_multiple_files=True, type=["csv", "pdf"],
-                               help="Recognised by file name. A new sales register, master or bills file replaces the "
-                                    "folder's. Bank statements and branch invoices are added alongside.")
-    st.caption("Northstar 28 to 30 Nov arrived by email, so it lives here. Edit or add rows; results update immediately.")
-    extra_default = pd.read_csv(ROOT / "data/supplementary/northstar_bank_28-30nov2026_from_email.csv", dtype=str)
-    extra = st.data_editor(extra_default, num_rows="dynamic", width="stretch", key="extra_lines",
-                           hide_index=True)
-    st.subheader("Approvals & verifications")
-    st.caption("Decisions that arrive by email or phone, recorded as data with evidence. Each row changes the result.")
-    cn_appr = st.data_editor(pd.read_csv(ROOT / "data/config/credit_note_approvals.csv", dtype=str),
-                             num_rows="dynamic", width="stretch", hide_index=True, key="cn_appr")
-    st.caption("Vendor bank details confirmed by calling a number already on file (never one from the email asking "
-               "for the change).")
-    verifs = st.data_editor(pd.read_csv(ROOT / "data/config/vendor_bank_verifications.csv", dtype=str),
-                            num_rows="dynamic", width="stretch", hide_index=True, key="verifs")
-    st.caption("Other debits due from Northstar before the run. One is assumed: electricity, ₹38,210, the same as "
-               "November's MSEDCL debit (Northstar current account statement, row 5). Edit or delete it, or add others.")
-    outflows = st.data_editor(pd.read_csv(ROOT / "data/config/expected_outflows.csv", dtype=str),
-                              num_rows="dynamic", width="stretch", hide_index=True, key="outflows",
-                              column_config={"date": st.column_config.TextColumn("Date (YYYY-MM-DD)"),
-                                             "amount": st.column_config.TextColumn("Amount (₹)")})
-    with st.expander("Settings"):
-        s = read_settings()
-        s["as_of"] = st.date_input("Receivables as of", s["as_of"])
-        s["run_date"] = st.date_input("Payment run date", s["run_date"])
-        s["cash_floor"] = float(st.number_input("Northstar minimum (Rs)", value=int(s["cash_floor"]), step=50000))
-        s["stop_days"] = int(st.number_input("Stop supply when undisputed invoice is past due by (days)",
-                                             value=s["stop_days"], step=5))
-        s["sweep"] = float(st.number_input("Planned sweep Coastal → Northstar before the run (Rs)",
-                                           value=int(s["sweep"]), step=50000))
+# ---------------------------------------------------------------- files added on the Files & settings tab
+FILE_KINDS = {  # what an added file is taken to be, from its name, and what happens to it
+    "sales_register": ("Sales register", "replaces the folder's"), "customers": ("Customer master", "replaces the folder's"),
+    "credit_notes": ("Credit notes", "replaces the folder's"), "vendors": ("Vendor master", "replaces the folder's"),
+    "bills": ("Open vendor bills", "replaces the folder's"), "northstar": ("Northstar bank statement", "added alongside"),
+    "coastal": ("Coastal bank statement", "added alongside"), "branch_invoice": ("Nagpur branch invoice", "added alongside"),
+}
+
+
+def added_file_html(name: str) -> str:
+    import html as h
+    kind = FILE_KINDS.get(role_for(name))
+    if kind:
+        return (f"<div class='sv-file'><span class='i t-green'>✓</span><div><b>{h.escape(name)}</b>"
+                f"<span>{kind[0]} · {kind[1]}</span></div></div>")
+    return (f"<div class='sv-file'><span class='i t-orange'>!</span><div><b>{h.escape(name)}</b><span>Not recognised "
+            "from its name, so the numbers leave it out (see Data problems). Name it like the folder's files, e.g. "
+            "northstar_bank_….csv.</span></div></div>")
+
+
+# ---------------------------------------------------------------- inputs (set on the Files & settings tab)
+# That tab is drawn after the numbers, so the current value of each of its inputs is read from session state here,
+# before anything is worked out. Nothing here has a default of its own: each comes from the file or setting it edits.
+SS = st.session_state
+SS.setdefault("nonce", 0)
+SOURCES = ["Google Drive folder (live)", "Bundled copy (as received 1 Dec)"]
+mode = SS.get("in_source", SOURCES[0])
+folder = SS.get("in_folder", DEFAULT_FOLDER)
+uploads = SS.get("in_uploads") or []
+EXTRA_BASE = pd.read_csv(ROOT / "data/supplementary/northstar_bank_28-30nov2026_from_email.csv", dtype=str)
+CN_BASE = pd.read_csv(ROOT / "data/config/credit_note_approvals.csv", dtype=str)
+VERIF_BASE = pd.read_csv(ROOT / "data/config/vendor_bank_verifications.csv", dtype=str)
+OUT_BASE = pd.read_csv(ROOT / "data/config/expected_outflows.csv", dtype=str)
+extra = with_edits(EXTRA_BASE, "extra_lines")
+cn_appr = with_edits(CN_BASE, "cn_appr")
+verifs = with_edits(VERIF_BASE, "verifs")
+outflows = with_edits(OUT_BASE, "outflows")
+BASE_SETTINGS = read_settings()
+s = dict(BASE_SETTINGS)
+for k in ("as_of", "run_date", "cash_floor", "stop_days", "sweep"):
+    if f"set_{k}" in SS:
+        s[k] = SS[f"set_{k}"]
+s["cash_floor"], s["stop_days"], s["sweep"] = float(s["cash_floor"]), int(s["stop_days"]), float(s["sweep"])
 
 # ---------------------------------------------------------------- gather files
 source_note = ""
@@ -164,15 +194,18 @@ m, age, cs, d, pr, cash = o.matches, o.ageing, o.customers, o.dso, o.payment_run
 as_of = s["as_of"]
 
 # ---------------------------------------------------------------- header
-_, c_who, c_out = st.columns([6, 1.6, 0.9], vertical_alignment="center")
-c_who.markdown(f"<div style='text-align:right;font-size:13px;color:#6E6E73'>Signed in as <b>{user}</b></div>",
-               unsafe_allow_html=True)
-if c_out.button("Sign out", type="tertiary", icon=":material/logout:"):
-    for k in ("auth_user", "auth_fails", "auth_locked_until"):
-        st.session_state.pop(k, None)
-    st.rerun()
-ui.hero("Saffron Valley Foods · Finance", "November collections & receivables",
-        f"Data: {source_note} · Receivables as of {as_of:%d %b %Y} · Inputs, uploads and settings are in the sidebar")
+c_hero, c_acct = st.columns([3.3, 1], vertical_alignment="top")
+with c_hero:
+    ui.hero("Saffron Valley Foods · Finance", "November collections & receivables",
+            f"Data: {source_note} · Receivables as of {as_of:%d %b %Y} · Files and settings have their own tab")
+with c_acct, st.container(horizontal=True, horizontal_alignment="right", vertical_alignment="center", gap="small",
+                          key="acct"):
+    ui.theme_switch()
+    st.markdown(ui.account_chip(user), unsafe_allow_html=True, width="content")
+    if st.button("Sign out", type="tertiary", icon=":material/logout:"):
+        for k in ("auth_user", "auth_fails", "auth_locked_until"):
+            st.session_state.pop(k, None)
+        st.rerun()
 
 cust = m[m.status != "Not a customer receipt"]
 auto = m[m.status.str.startswith("Matched")]
@@ -193,7 +226,7 @@ def overview_cards() -> None:
         dict(label=f"Owed to us at {as_of:%d %b}", value=lakh_num(net), unit="L", tone="accent",
              sub=f"{lakh(gross)} owed, less {lakh(gross - net)} we hold for customers"),
         dict(label="Overdue", value=lakh_num(overdue), unit="L", dot="orange",
-             sub=f"{len(stops)} customers to stop or escalate"),
+             sub=f"{len(stops)} customer{'' if len(stops) == 1 else 's'} to stop or escalate"),
     ])
 
 
@@ -211,7 +244,6 @@ def show_viz(data: dict, height: int) -> None:
 def page_bank_credits():
     st.subheader("Every November bank credit")
     show_viz(viz.credits(o), 520)
-    claude_panel({"credit"}, "on the credits the rules passed to a person")
     order = ["Needs a person", "Bounced - reversed", "Matched - difference explained", "Matched", "Not a customer receipt"]
     counts = m.status.value_counts()
     pick = st.pills("Show", order, default=order, selection_mode="multi", key="status_filter",
@@ -351,94 +383,104 @@ def page_stop():
     ui.table(v, badges={"What to do": ui.REC_TONE})
 
 # ---------------------------------------------------------------- 3b. outreach (invoices and reminders by email)
+CAL_PAGE = (ROOT / "recon" / "calendar_view.html").read_text()
+
+
 def page_outreach():
     st.subheader("Invoices and payment reminders")
+    st.caption("Every open invoice gets the same five emails, on fixed days around its due date. Nothing goes out on "
+               "its own: each day, someone reads the email and presses Send.")
     sched = outreach.schedule_table(read_config("outreach_schedule.csv"))
-    when = lambda dd: (f"{-dd} days before due" if dd < 0 else "on the due date" if dd == 0  # noqa: E731
-                       else f"{dd} day{'s' if dd > 1 else ''} after due")
-    st.markdown("**The schedule:** " + "  →  ".join(f"**{r.step}** <span style='color:#6E6E73'>({when(r.days_from_due)})</span>"
-                                                     for r in sched.itertuples()), unsafe_allow_html=True)
-    st.caption("Change the days or wording in data/config/outreach_schedule.csv. Nothing is sent on its own: "
-               "the list shows what's due, and a person sends each email.")
-    today = datetime.now().date()
-    with st.expander("Customer email addresses (none are guessed)"):
-        contacts = st.data_editor(read_config("customer_contacts.csv") if len(read_config("customer_contacts.csv"))
-                                  else pd.DataFrame(columns=["customer_code", "email"]),
-                                  num_rows="dynamic", hide_index=True, width="stretch", key="contacts")
-        st.caption("Customer codes are in the customer master (C01, C02...). Saved for this session; to keep them, "
-                   "add them to data/config/customer_contacts.csv.")
-    plan = outreach.plan(o, today, sched, contacts.dropna(how="all").fillna(""))
-    due_now = plan[plan.step != ""]
-    soon = plan[(plan.step == "") & plan.next_on.notna() & (pd.to_datetime(plan.next_on) <= pd.Timestamp(today + timedelta(days=7)))]
-    ui.cards([
-        dict(label="Emails to send now", value=due_now.customer_code.nunique(), unit="customers", dot="red" if len(due_now) else "green",
-             sub=f"{len(due_now)} invoices have reached a step in the schedule"),
-        dict(label="Final notices", value=int((due_now.step == "Final notice").sum()), unit="invoices", dot="red",
-             sub="30 days or more past due, the stop-supply line"),
-        dict(label="Coming up this week", value=len(soon), unit="invoices",
-             sub="their next email falls in the next 7 days"),
-    ])
-    view = plan.copy()
-    view["Amount (₹)"] = view.amount.map(rs)
-    view["Due date"] = pd.to_datetime(view.due).dt.strftime("%d %b")
-    view["Days late"] = view.days_late.map(lambda x: f"{x} days late" if x > 0 else ("due today" if x == 0 else f"due in {-x} days"))
-    view["Email to send now"] = view.step.where(view.step != "", "–")
-    view["Next email"] = [f"{s} on {d:%d %b}" if s else "–" for s, d in zip(view.next_step, view.next_on, strict=True)]
-    view = view[["customer", "invoice", "Amount (₹)", "Due date", "Days late", "Email to send now", "Next email"]]
-    view.columns = ["Customer", "Invoice", "Amount (₹)", "Due date", "How late", "Email to send now", "Next email"]
-    ui.table(view, badges={"Email to send now": {"Final notice": "red", "Firm reminder": "orange", "Second reminder": "amber",
-                                                 "Friendly reminder": "blue", "Invoice": "green"}}, max_height=520)
+    today = datetime.now(ZoneInfo("Asia/Kolkata")).date()
+    base_contacts = read_config("customer_contacts.csv")
+    if not len(base_contacts):
+        base_contacts = pd.DataFrame(columns=["customer_code", "email"])
+    contacts = with_edits(base_contacts, "contacts").dropna(how="all").fillna("")
+    cal = outreach.calendar(o, today, sched, contacts)
+    first = today.replace(day=1)
+    last = max((e["on"] for e in cal), default=today).replace(day=1)
+    weeks, mo = 0, first
+    while mo <= last:  # the tallest month decides the calendar's height, so it never jumps
+        nxt = (mo.replace(day=28) + timedelta(days=4)).replace(day=1)
+        weeks = max(weeks, (mo.weekday() + (nxt - mo).days + 6) // 7)
+        mo = nxt
+    data = dict(today=today.isoformat(), row_h=100,
+                steps=[dict(step=r.step, tone=outreach.STEP_TONE.get(r.step, "gray"),
+                            when=outreach.when_text(r.days_from_due)) for r in sched.itertuples()],
+                emails=[dict(on=e["on"].isoformat(), customer=tiny_name(e["customer"]), full=e["customer"],
+                             step=e["step"], tone=outreach.STEP_TONE.get(e["step"], "gray"),
+                             since=f"{e['since']:%d %b}" if e["since"] else "", total=rs(e["total"]), email=e["email"],
+                             invoices=[dict(no=i["no"], amount=rs(i["amount"]), due=f"{i['due']:%d %b}")
+                                       for i in e["invoices"]]) for e in cal])
+    components.html(CAL_PAGE.replace("__DATA__", ui.to_js(data)), height=236 + weeks * 106, scrolling=False)
 
-    st.markdown("### Write and send")
+    plan = outreach.plan(o, today, sched, contacts)
+    due_now = plan[plan.step != ""]
+    def details() -> None:  # the fine print, below the emails
+        with st.expander("Every open invoice and its next email"):
+            view = plan.copy()
+            view["Amount (₹)"] = view.amount.map(rs)
+            view["Due"] = pd.to_datetime(view.due).dt.strftime("%d %b")
+            view["How late"] = view.days_late.map(lambda x: f"{x} days late" if x > 0 else ("due today" if x == 0 else f"due in {-x} days"))
+            view["Email today"] = view.step.where(view.step != "", "–")
+            view["Next email"] = [f"{s} on {d:%d %b}" if s else "–" for s, d in zip(view.next_step, view.next_on, strict=True)]
+            view = view[["customer", "invoice", "Amount (₹)", "Due", "How late", "Email today", "Next email"]]
+            view.columns = ["Customer", "Invoice", "Amount (₹)", "Due", "How late", "Email today", "Next email"]
+            ui.table(view, badges={"Email today": outreach.STEP_TONE}, max_height=520)
+        with st.expander("Customer email addresses (none are guessed)"):
+            st.data_editor(base_contacts, num_rows="dynamic", hide_index=True, width="stretch", key="contacts")
+            st.caption("Customer codes (C01, C02…) are in the customer master. Kept for this session; to keep them for "
+                       "good, add them to data/config/customer_contacts.csv.")
+
+    st.markdown("### Today's emails")
     if not len(due_now):
         st.caption("Nobody is due an email today.")
+        details()
         return
     order = list(dict.fromkeys(due_now.customer_code))
-    names = {c: due_now[due_now.customer_code == c].customer.iloc[0] for c in order}
-    code = st.selectbox("Customer", order, format_func=lambda c: f"{short_name(names[c])} · "
-                        f"{due_now[due_now.customer_code == c].step.iloc[0]}", key="mail_cust")
+    lead = {c: due_now[due_now.customer_code == c].iloc[0] for c in order}
+    code = st.radio("Email", order, horizontal=True, key="mail_cust", label_visibility="collapsed",
+                    format_func=lambda c: f"{short_name(lead[c].customer)} · {lead[c].step}")
     e = outreach.compose(plan, code)
     cfg = mailer.config(st)
     ok, why = mailer.ready(cfg)
-    c1, c2 = st.columns([1, 1])
-    to = c1.text_input("Customer's email", e["to"], key=f"mail_to_{code}",
-                       help="From the customer email addresses above. None are guessed.")
-    subject = c2.text_input("Subject", e["subject"], key=f"mail_subj_{code}")
-    body = st.text_area("Message", e["text"], height=320, key=f"mail_body_{code}")
-    atts = outreach.attachments_for(e["invoices"], files, o)
-    st.caption("Attached: " + (", ".join(n for n, _ in atts) if atts else "nothing") +
-               ". An invoice with no original PDF on file gets a one-page summary from the sales register.")
     is_admin = user == "admin"
-    known = [str(x) for x in contacts.fillna("").get("email", [])]
-    test_to = ""
-    if ok and cfg["test_mode"] and is_admin:
-        test_to = st.text_input("Send the test to", cfg["test_recipient"], key="mail_test_to",
-                                help="Test mode is on, so the customer never gets this. Use one of your own addresses.")
-    send_to = mailer.recipient(cfg, to, test_to, known) if ok else ""
-    if not ok:
-        st.info(why)
-    elif cfg["test_mode"] and not is_admin:
-        st.info("Test mode is on: emails go to a test inbox, not to customers.")
-    elif cfg["test_mode"] and not send_to:
-        st.warning("That's a customer's address. While test mode is on, send the test to one of your own.")
-    elif cfg["test_mode"]:
-        st.info(f"Test mode is on: this email goes to {send_to}, not to the customer.")
-    if not is_admin:
-        st.caption("Only the admin can send emails from this app.")
-    sent = st.session_state.setdefault("sent_mail", [])
-    confirm = st.checkbox(f"I've read this email. Send it to {send_to or 'the address above'}.", key=f"mail_ok_{code}",
-                          disabled=not (ok and is_admin))
-    if st.button("Send email", type="primary", icon=":material/send:",
-                 disabled=not (ok and is_admin and confirm and send_to) or len(sent) >= 25):
-        subj = f"[TEST for {e['customer']}{' <' + to + '>' if to else ''}] {subject}" if cfg["test_mode"] else subject
-        good, msg = mailer.send(cfg, send_to, subj, body, outreach.to_html(body), atts)
-        sent.append(dict(time=datetime.now().strftime("%H:%M"), customer=e["customer"], to=send_to, subject=subj,
-                         result=f"Sent ({msg})" if good else msg))
-        (st.success if good else st.error)(f"Sent to {send_to}." if good else msg)
+    known = [str(x) for x in contacts.get("email", [])]
+    with st.container(border=True):
+        c1, c2 = st.columns([1, 1.4])
+        to = c1.text_input("To", e["to"], key=f"mail_to_{code}", placeholder="customer's email address",
+                           help="From Customer email addresses below. None are guessed.")
+        subject = c2.text_input("Subject", e["subject"], key=f"mail_subj_{code}")
+        body = st.text_area("Message", e["text"], height=300, key=f"mail_body_{code}")
+        atts = outreach.attachments_for(e["invoices"], files, o)
+        st.caption("Attached: " + (", ".join(n for n, _ in atts) if atts else "nothing"))
+        test_to = ""
+        if ok and cfg["test_mode"] and is_admin:
+            test_to = st.text_input("Test mode is on: send it to", cfg["test_recipient"], key="mail_test_to",
+                                    help="The customer never gets a test. Use one of your own addresses.")
+        send_to = mailer.recipient(cfg, to, test_to, known) if ok else ""
+        if not ok:
+            st.info(why)
+        elif not is_admin:
+            st.caption("Only the admin can send emails from this app.")
+        elif cfg["test_mode"] and not send_to:
+            st.warning("That's a customer's address. While test mode is on, send the test to one of your own.")
+        sent = st.session_state.setdefault("sent_mail", [])
+        b1, b2 = st.columns([3, 1], vertical_alignment="center")
+        confirm = b1.checkbox(f"I've read it. Send to {send_to or 'the address above'}.", key=f"mail_ok_{code}",
+                              disabled=not (ok and is_admin))
+        if b2.button("Send email", type="primary", icon=":material/send:", width="stretch",
+                     disabled=not (ok and is_admin and confirm and send_to) or len(sent) >= 25):
+            subj = f"[TEST for {e['customer']}{' <' + to + '>' if to else ''}] {subject}" if cfg["test_mode"] else subject
+            good, msg = mailer.send(cfg, send_to, subj, body, outreach.to_html(body), atts)
+            sent.append(dict(time=datetime.now(ZoneInfo("Asia/Kolkata")).strftime("%H:%M"), customer=e["customer"],
+                             to=send_to, subject=subj, result=f"Sent ({msg})" if good else msg))
+            (st.success if good else st.error)(f"Sent to {send_to}." if good else msg)
     if sent:
         st.markdown("**Sent this session**")
         ui.table(pd.DataFrame(sent).rename(columns={"time": "Time", "customer": "Customer", "to": "To",
                                                     "subject": "Subject", "result": "Result"}))
+    details()
 
 
 # ---------------------------------------------------------------- 4. payment run
@@ -450,7 +492,7 @@ def page_payrun():
         dict(label=f"Northstar on {cash['opening_date']:%d %b}", value=lakh_num(cash["opening"]), unit="L",
              sub=("Less " + ", ".join(f"{rs(it['amount'])} {it['description'][:1].lower() + it['description'][1:]}" for it in cash["expected_items"])
                   + " expected before the run" if cash["expected_outflows"]
-                  else "No other debits expected before the run (add any you know of in the sidebar)")),
+                  else "No other debits expected before the run (add any you know of on the Files & settings tab)")),
         dict(label="Release in this run", value=lakh_num(cash["pay_total"]), unit="L", dot="green",
              sub=f"{n_pay} bills · saves {rs(cash['discount_total'])} in discounts"),
         dict(label="Northstar after run", value=lakh_num(cash["closing"]), unit="L", tone="accent",
@@ -471,7 +513,7 @@ def page_payrun():
                    + (" and pay Sharma today once the call-back confirms the account." if cash["holds_due_now"]
                       else ", so every bill, Kisan's discount included, is paid on time."))
     for it in cash["expected_items"]:
-        st.caption(f"**{it['description']}, {rs(it['amount'])} on {it['date']:%d %b}:** {it['basis'] or 'added in the sidebar'}")
+        st.caption(f"**{it['description']}, {rs(it['amount'])} on {it['date']:%d %b}:** {it['basis'] or 'added on the Files & settings tab'}")
     show_viz(viz.payrun(o), 580)
     v = pr.copy()
     v["reason"] = v.reason.map(cur)
@@ -601,9 +643,9 @@ def claude_job() -> dict | None:
     import threading
 
     from recon import exceptions as X
-    text, index = X.context(files, o, {"sidebar/credit_note_approvals.csv": cn_appr,
-                                       "sidebar/vendor_bank_verifications.csv": verifs,
-                                       "sidebar/expected_outflows.csv": outflows})
+    text, index = X.context(files, o, {"app/credit_note_approvals.csv": cn_appr,
+                                       "app/vendor_bank_verifications.csv": verifs,
+                                       "app/expected_outflows.csv": outflows})
     key, store = X.job_key(text, claude_exc), claude_jobs()
     with store["lock"]:
         job = store["jobs"].get(key)
@@ -623,20 +665,19 @@ def _claude_waiting(key: str) -> None:
 
 def _badge(text: str, tone: str) -> str:
     import html as h
-    fg, bg = ui.TONES[tone]
-    return (f"<span style='display:inline-block;font-size:12px;font-weight:700;padding:3px 10px;border-radius:980px;"
-            f"color:{fg};background:{bg};margin-right:6px'>{h.escape(text)}</span>")
+    return (f"<span class='t-{tone}' style='display:inline-block;font-size:12px;font-weight:700;padding:3px 10px;"
+            f"border-radius:980px;margin-right:6px'>{h.escape(text)}</span>")
 
 
 def _evidence_html(evs: list[dict]) -> str:
     import html as h
     lines = []
     for e in evs:
-        mark = "<b style='color:#1E7B34'>✓</b>" if e["ok"] else "<b style='color:#C4000F'>✗</b>"
-        note = f" <span style='color:#B53D00'>({h.escape(e['note'])})</span>" if e["note"] else ""
+        mark = "<b class='c-green'>✓</b>" if e["ok"] else "<b class='c-red'>✗</b>"
+        note = f" <span class='c-orange'>({h.escape(e['note'])})</span>" if e["note"] else ""
         lines.append(f"<div style='font-size:13px;margin:2px 0'>{mark} <code>{h.escape(e['file'])}</code> · row {int(e['row'])}"
                      f" · “{h.escape(e['quote'])}”{note}</div>")
-    return "".join(lines) or "<div style='font-size:13px;color:#C4000F'>✗ No rows cited</div>"
+    return "".join(lines) or "<div class='c-red' style='font-size:13px'>✗ No rows cited</div>"
 
 
 CHECKED = {"backed": ("Backed by the files", "green"), "partly": ("Partly backed", "amber"),
@@ -676,7 +717,7 @@ def claude_panel(kinds: set, heading: str) -> None:
             st.markdown(_badge(f"{t['confidence'].title()} confidence", CONF[t["confidence"]]) + _badge(label, tone)
                         + f"<div style='font-size:14px;line-height:1.5;margin-top:6px'><b>Most likely:</b> "
                         f"{h.escape(t['likely_explanation'])}<br><b>Next step:</b> {h.escape(t['suggested_next_step'])}</div>"
-                        + (f"<div style='font-size:14px;color:#C4000F;margin-top:4px'><b>Warning:</b> {h.escape(t['warning'])}</div>"
+                        + (f"<div class='c-red' style='font-size:14px;margin-top:4px'><b>Warning:</b> {h.escape(t['warning'])}</div>"
                            if t["warning"].strip() else "")
                         + _evidence_html(t["evidence"]), unsafe_allow_html=True)
             if t["status"] != "backed":
@@ -699,6 +740,67 @@ def page_issues():
         iss.columns = ["How serious", "Area", "Item", "What's wrong", "What it means", "What to do"]
         ui.table(iss, badges={"How serious": {"High": "red", "Medium": "amber", "Low": "gray"}})
     st.caption("Files read: " + ", ".join(f"{n} [{r or 'ignored'}]" for n, r, _ in o.inputs.files))
+
+# ---------------------------------------------------------------- 8. files and settings
+def section(title: str, sub: str = "") -> None:
+    st.markdown(f"<div class='sv-sec'>{title}</div>" + (f"<div class='sv-sec-s'>{sub}</div>" if sub else ""),
+                unsafe_allow_html=True)
+
+
+def page_files():
+    st.subheader("Files and settings")
+    st.caption("Everything the numbers are built from. Change anything here and every tab updates straight away.")
+    left, right = st.columns([1.25, 1], gap="medium")
+    with left, st.container(key="card_add"):
+        section("Add a file", "A new bank statement, branch invoice or master file, as CSV or PDF. It's recognised by "
+                              "its name, like the files in the Drive folder.")
+        st.file_uploader("Add a file", accept_multiple_files=True, type=["csv", "pdf"], key="in_uploads",
+                         label_visibility="collapsed")
+        if uploads:
+            st.markdown("".join(added_file_html(u.name) for u in uploads), unsafe_allow_html=True)
+            st.caption("Added files last for this session. To keep one for good, put it in the Drive folder too.")
+    with right, st.container(key="card_src"):
+        section("Where the data comes from")
+        st.radio("Source", SOURCES, key="in_source", horizontal=True, label_visibility="collapsed",
+                 help="Live re-reads the shared folder when you press Refresh, or on your next click once 5 minutes "
+                      "have passed. Nothing refreshes on a timer.")
+        st.text_input("Drive folder link", DEFAULT_FOLDER, key="in_folder", disabled=mode.startswith("Bundled"))
+        st.button("Refresh now", icon=":material/refresh:", on_click=lambda: SS.update(nonce=SS.nonce + 1))
+        st.caption(source_note)
+
+    with st.container(key="card_set"):
+        section("Settings", "The dates and limits the numbers use.")
+        c = st.columns(5, gap="small")
+        c[0].date_input("Receivables as of", BASE_SETTINGS["as_of"], key="set_as_of")
+        c[1].date_input("Payment run date", BASE_SETTINGS["run_date"], key="set_run_date")
+        c[2].number_input("Northstar minimum (₹)", value=int(BASE_SETTINGS["cash_floor"]), step=50000, key="set_cash_floor")
+        c[3].number_input("Stop supply after (days late)", value=int(BASE_SETTINGS["stop_days"]), step=5, key="set_stop_days",
+                          help="When an undisputed invoice is this many days past due")
+        c[4].number_input("Sweep Coastal → Northstar (₹)", value=int(BASE_SETTINGS["sweep"]), step=50000, key="set_sweep",
+                          help="Planned before the payment run")
+
+    with st.container(key="card_mail"):
+        section("Northstar lines that came by email", "28 to 30 Nov arrived by email, so they live here. Edit or add "
+                                                     "rows and results update immediately.")
+        st.data_editor(EXTRA_BASE, num_rows="dynamic", width="stretch", key="extra_lines", hide_index=True)
+
+    a, b = st.columns(2, gap="medium")
+    with a, st.container(key="card_cn"):
+        section("Credit note approvals", "Decisions that arrive by email or phone, kept as data with evidence.")
+        st.data_editor(CN_BASE, num_rows="dynamic", width="stretch", hide_index=True, key="cn_appr")
+    with b, st.container(key="card_vb"):
+        section("Vendor bank call-backs", "Confirmed by calling a number already on file, never one from the email "
+                                          "asking for the change.")
+        st.data_editor(VERIF_BASE, num_rows="dynamic", width="stretch", hide_index=True, key="verifs")
+
+    with st.container(key="card_out"):
+        section("Debits expected before the run", "One is assumed: electricity, ₹38,210, the same as November's MSEDCL "
+                                                  "debit (Northstar current account statement, row 5). Edit or delete "
+                                                  "it, or add others.")
+        st.data_editor(OUT_BASE, num_rows="dynamic", width="stretch", hide_index=True, key="outflows",
+                       column_config={"date": st.column_config.TextColumn("Date (YYYY-MM-DD)"),
+                                      "amount": st.column_config.TextColumn("Amount (₹)")})
+
 
 # ---------------------------------------------------------------- 7. downloads
 def page_downloads():
@@ -731,13 +833,15 @@ def page_money_map():
 claude_cfg = advisor.config(st)  # no key in Secrets: nothing below involves Claude and nothing is sent
 if advisor.ready(claude_cfg):
     from recon import exceptions as _X
-    claude_exc = _X.find(files, o, compute_error)
+    # files and rows the app couldn't use; Claude isn't asked about bank credits (they stay with the rules and a person)
+    claude_exc = [e for e in _X.find(files, o, compute_error) if e["kind"] != "credit"]
 else:
     claude_exc = []
 overview_cards()
 TABS = [("Bank credits", page_bank_credits), ("Post to Tally", page_tally), ("Who owes what", page_owed),
-        ("Stop supply?", page_stop), ("Invoices & reminders", page_outreach), ("Friday payment run", page_payrun), ("DSO target", page_dso),
-        ("Data problems", page_issues), ("Downloads", page_downloads), ("Money map", page_money_map)]
+        ("Stop supply?", page_stop), ("Invoices & reminders", page_outreach), ("Friday payment run", page_payrun),
+        ("DSO target", page_dso), ("Money map", page_money_map), ("Data problems", page_issues),
+        ("Files & settings", page_files), ("Downloads", page_downloads)]
 for tab, (_, render) in zip(st.tabs([name for name, _ in TABS]), TABS, strict=True):
     with tab:
         render()

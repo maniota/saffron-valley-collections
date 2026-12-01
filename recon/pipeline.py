@@ -8,6 +8,7 @@ from pathlib import Path
 import pandas as pd
 
 from . import ageing as ag
+from . import decisions as dec
 from . import payments as pay
 from .loaders import Inputs, RawFile, load_all
 from .matching import Result, run
@@ -29,6 +30,7 @@ class Outputs:
     payment_run: pd.DataFrame
     cash: dict
     settings: dict
+    decisions: list = None  # one follow-up per decision in force (recon/decisions.py)
 
 
 def read_settings(config_dir: Path = CONFIG) -> dict:
@@ -63,15 +65,19 @@ def compute(files: list[RawFile], settings: dict | None = None, overrides: dict 
     cust_ov = overrides.get("customer_overrides.csv", read_config("customer_overrides.csv"))
     book = CustomerBook(inputs.customers, cust_ov, inputs.issues, settings["default_days"])
     res = run(inputs, book, settings["as_of"])
+    followups = dec.apply(res, inputs, overrides.get("decisions"))  # what a person decided about the credits left to them
     age = ag.ageing(res, settings["as_of"])
     summ = ag.customer_summary(age, res, settings["stop_days"])
     target_date = dso_target[0] or to_date("2026-12-31")
     d = ag.dso(res, age, settings["as_of"], target_date, dso_target[1])
     vend_ov = overrides.get("vendor_overrides.csv", read_config("vendor_overrides.csv"))
     outflows = overrides.get("expected_outflows.csv", read_config("expected_outflows.csv"))
+    refunds = dec.refund_outflows(followups, settings["run_date"])
+    if len(refunds):
+        outflows = pd.concat([outflows, refunds], ignore_index=True)
     verifs = overrides.get("vendor_bank_verifications.csv", read_config("vendor_bank_verifications.csv"))
     run_df, cash = pay.payment_run(inputs, vend_ov, outflows, settings, verifs)
-    return Outputs(inputs, res, res.matches, age, summ, d, run_df, cash, settings)
+    return Outputs(inputs, res, res.matches, age, summ, d, run_df, cash, settings, followups)
 
 
 def apply_cn_approvals(inputs: Inputs, appr: pd.DataFrame) -> None:

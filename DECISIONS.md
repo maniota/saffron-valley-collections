@@ -8,7 +8,7 @@ Saffron Valley Foods, November close. Every judgment call I made, why I made it,
 ## 0. Meera's second email (1 Dec): what it changed
 
 **1. "I approved Metro's credit note CN-0042. Use it."** Done, and recorded as data with her email as evidence
-(`data/config/credit_note_approvals.csv`; also editable in the app's sidebar). No code was changed to apply it.
+(`data/config/credit_note_approvals.csv`; also editable on the app's Files & settings tab). No code was changed to apply it.
 
 | | Before | After |
 |---|---:|---:|
@@ -29,9 +29,9 @@ I agree with the goal and not with the method.
 - **What I did instead:**
   - B-506 is now **"Pay after call-back"**, top priority, and the run shows a **Pay to** column for every bill.
   - Someone calls the owner on a number already on file and asks him to read out his account. If it's the old a/c 4410 (paid fine on 1 Nov), pay there and reset the master, which wrongly says 9921.
-  - Recording that call (`vendor_bank_verifications.csv`, or the sidebar table) releases B-506 into the run, paid to the verified account. A test covers this.
+  - Recording that call (`vendor_bank_verifications.csv`, or its table on the Files & settings tab) releases B-506 into the run, paid to the verified account. A test covers this.
   - The warning went to Meera as an urgent note straight away, not saved for the video (`brief/message_to_meera_2.md`). "Pay him today" means someone could pay the wrong account today.
-- **Cash:** one debit is assumed before Friday: electricity, Rs 38,210, the same as November's MSEDCL debit (Northstar current account statement, row 5: NSB-D003, ACH DR-ELECTRICITY MSEDCL, 4 Nov). With it, the four bills leave Northstar at Rs 11.58 L, and paying Sharma as well would leave Rs 9.94 L, Rs 6,159 under the Rs 10 L floor. So the tool suggests a Rs 2 L sweep from Coastal (it holds Rs 8.76 L) before Sharma is paid. Without the sweep it defers the lowest-priority bill (Kisan's B-515, losing its Rs 4,800 discount) rather than breach the floor. The assumed debit is a row in `expected_outflows.csv` and the sidebar: edit or delete it once AP confirms the real amount.
+- **Cash:** one debit is assumed before Friday: electricity, Rs 38,210, the same as November's MSEDCL debit (Northstar current account statement, row 5: NSB-D003, ACH DR-ELECTRICITY MSEDCL, 4 Nov). With it, the four bills leave Northstar at Rs 11.58 L, and paying Sharma as well would leave Rs 9.94 L, Rs 6,159 under the Rs 10 L floor. So the tool suggests a Rs 2 L sweep from Coastal (it holds Rs 8.76 L) before Sharma is paid. Without the sweep it defers the lowest-priority bill (Kisan's B-515, losing its Rs 4,800 discount) rather than breach the floor. The assumed debit is a row in `expected_outflows.csv` and on the Files & settings tab: edit or delete it once AP confirms the real amount.
 - B-514 (Rs 98,000, due 21 Dec) stays on hold until the same call-back, then is paid on time in the 18 Dec run.
 
 ---
@@ -132,7 +132,7 @@ Sales said everyone is fine. That's not right for Vidarbha or Metro.
 - **Suggested board line:** *"25 days on 31 December is reachable only if Metro, Kaveri and Nandi settle their November invoices early for a 1% discount (about Rs 6,000) and the Rs 4.2 L overdue is collected. Without that, DSO holds in the mid-30s. To keep it at 25 after December, we need shorter terms for key accounts from January."*
 
 ### Q5. Friday payment run (proposal)
-Northstar: Rs 18,60,750.55 on 30 Nov. One debit is assumed before the run: electricity, Rs 38,210, repeating November's MSEDCL debit (Northstar current account statement, row 5). It's a row in the sidebar, so it can be changed or removed.
+Northstar: Rs 18,60,750.55 on 30 Nov. One debit is assumed before the run: electricity, Rs 38,210, repeating November's MSEDCL debit (Northstar current account statement, row 5). It's a row on the Files & settings tab, so it can be changed or removed.
 
 | Bill | Vendor | Action | Amount | Why |
 |---|---|---|---:|---|
@@ -156,7 +156,7 @@ After the Rs 38,210 electricity debit, releasing Rs 6,64,700 leaves Northstar at
 | Topic | What I assumed | Why | Change it in |
 |---|---|---|---|
 | Shree Balaji | One customer (C01), **30 days** | Same GSTIN. C13 was added by sales in Oct with 45 days and no approval. Its "Pvt Ltd" name doesn't fit the GSTIN, whose PAN is a firm's (4th character F). Meera asked me to decide; 30 is the approved term. At 45, INV-1029 is not yet overdue. | `customer_overrides.csv` |
-| Credit notes | Only CNs with an approver count: CN-0041 and CN-0043 from the file, plus CN-0042, approved by Meera by email on 1 Dec | Meera's rule 3. I read "ignore the credit notes file" as "ignore unapproved ones", since her rule 3 says approved ones count. | `credit_note_approvals.csv` or the sidebar |
+| Credit notes | Only CNs with an approver count: CN-0041 and CN-0043 from the file, plus CN-0042, approved by Meera by email on 1 Dec | Meera's rule 3. I read "ignore the credit notes file" as "ignore unapproved ones", since her rule 3 says approved ones count. | `credit_note_approvals.csv` or the Files & settings tab |
 | INV-1027 | Counted once | Two identical rows in the export; a Tally voucher number can't repeat | none |
 | NGP-0089 | Rs 55,020, not 57,020 | Lines + 5% GST = 55,020; the customer paid 55,020 | none (flagged) |
 | NGP-0090 Wardha | Owed, 30 days, flagged | Real branch tax invoice, but the customer isn't in the master and the GSTIN is invalid | `settings.csv` default days |
@@ -173,10 +173,10 @@ After the Rs 38,210 electricity debit, releasing Rs 6,64,700 leaves Northstar at
 | Already paid | Bill amount + vendor name + PO or vendor-invoice reference found in a bank debit | B-503 and B-512 match on all three | none |
 | GRN short receipt | Pay received quantity pro rata (46/50) | Pay for what we received; hold the rest | none |
 | Kisan discount | 2% of invoice value if paid within 10 days of bill date | The master says "2% if paid within 10 days" | `vendor_master.csv` |
-| Cash floor | Northstar >= Rs 10 L after the run, after an assumed Rs 38,210 electricity debit | Meera's rule. The electricity debit repeats November's (Northstar current account statement, row 5, NSB-D003); any other known debit can be added. | `settings.csv`, `expected_outflows.csv` or the sidebar |
+| Cash floor | Northstar >= Rs 10 L after the run, after an assumed Rs 38,210 electricity debit | Meera's rule. The electricity debit repeats November's (Northstar current account statement, row 5, NSB-D003); any other known debit can be added. | `settings.csv`, `expected_outflows.csv` or the Files & settings tab |
 | "Year end" | Indian FY ends 31 Mar; 31 Dec is a reporting date | Stretching payables at a quarter-end is window dressing, and MSME dues >45 days must be disclosed anyway | none |
-| Bank-change control | Any bank change in the last 90 days holds the vendor until a call-back on a number already on file is recorded. A lookalike email domain is flagged as likely fraud. A CFO instruction to "use the new details" doesn't override this. | Standard AP control; the 1 Dec pressure is exactly the scenario it exists for | `vendor_bank_verifications.csv` or the sidebar |
-| Coastal sweep | None planned; Rs 2 L suggested before Sharma is paid | Moving money is Finance's decision. With the electricity debit, paying Sharma falls Rs 6,159 short of the floor; the tool shows the shortfall and the suggested amount, and defers the lowest-priority bill until a sweep is planned. | `settings.csv` `sweep_from_coastal` or the sidebar |
+| Bank-change control | Any bank change in the last 90 days holds the vendor until a call-back on a number already on file is recorded. A lookalike email domain is flagged as likely fraud. A CFO instruction to "use the new details" doesn't override this. | Standard AP control; the 1 Dec pressure is exactly the scenario it exists for | `vendor_bank_verifications.csv` or the Files & settings tab |
+| Coastal sweep | None planned; Rs 2 L suggested before Sharma is paid | Moving money is Finance's decision. With the electricity debit, paying Sharma falls Rs 6,159 short of the floor; the tool shows the shortfall and the suggested amount, and defers the lowest-priority bill until a sweep is planned. | `settings.csv` `sweep_from_coastal` or the Files & settings tab |
 
 ---
 
@@ -187,7 +187,7 @@ After the Rs 38,210 electricity debit, releasing Rs 6,64,700 leaves Northstar at
 - Vidarbha's bounce charges (Rs 590) could be recovered by a debit note if policy allows.
 
 ## 4a. Emails to customers (added after the brief)
-- The **Invoices & reminders** tab works out which email each open invoice is due: the invoice 7 days before the due date, then reminders 1, 7, 14 and 30 days after (the 30-day step is the stop-supply line). The schedule is a CSV, so Finance can change it.
+- The **Invoices & reminders** tab works out which email each open invoice is due: the invoice 7 days before the due date, then reminders 1, 7, 14 and 30 days after (the 30-day step is the stop-supply line). The schedule is a CSV, so Finance can change it. It's shown as a calendar, one email per customer per day; invoices already past a step get one email today, at the latest step reached, not one per missed step.
 - **A person sends every email.** Only the admin can send, one previewed email at a time, after ticking "I've read this email". Nothing is sent on a timer. Emails move no money and touch no ledger.
 - **Test mode is on by default:** every email goes to the admin's own inbox, marked with the customer it was meant for. The customer masters have no email addresses, and the dummy domains may belong to real companies, so nothing goes to a customer until real addresses are added and test mode is switched off.
 - **Each invoice goes as a PDF.** Branch invoices attach their original PDF. Tally invoices have no PDF in the files, so the app builds a one-page "Invoice summary" from the sales register and ledger only (taxable value, GST split, total, anything received, balance due). It says it is a summary; the tax invoice with line items stays in Tally. The seller name is the one printed on the company's own branch invoices. No address or bank details are added, because none are in the files.
@@ -195,8 +195,8 @@ After the Rs 38,210 electricity debit, releasing Rs 6,64,700 leaves Northstar at
 - The sender address and API key live in the app's Secrets, not in the public repo.
 
 ## 4c. Claude, only on what the rules couldn't settle (added after the brief)
-- **Why:** the rules catch the problems someone thought of. The cases they can't settle are where something unanticipated shows up: a credit they pass to a person, a file they don't recognise, rows they couldn't read, a file that breaks the processing. That is where a person needs help, so that is the only time Claude is asked. There is no separate tab and no Claude call when nothing is flagged.
-- **What it does:** when anything is flagged, the app starts one background request to Claude (Opus 5.5) for that version of the data. It sends every input file with row numbers, what the rules concluded, and the flagged items with the rules' own note on each. Claude returns, in a fixed format, a read per item: what it most likely is, the next step, a warning if it sees signs of fraud or a bigger problem, a confidence level, and evidence (file, row, quote). The read shows next to the item: credits on Bank credits, files and rows on Data problems.
+- **Why:** the rules catch the problems someone thought of. The cases they can't settle are where something unanticipated shows up: a file they don't recognise, rows they couldn't read, a file that breaks the processing. That is where a person needs help, so that is the only time Claude is asked. There is no separate tab and no Claude call when nothing is flagged.
+- **What it does:** when anything is flagged, the app starts one background request to Claude (Opus 5.5) for that version of the data. It sends every input file with row numbers, what the rules concluded, and the flagged items with the rules' own note on each. Claude returns, in a fixed format, a read per item: what it most likely is, the next step, a warning if it sees signs of fraud or a bigger problem, a confidence level, and evidence (file, row, quote). The read shows on Data problems. Bank credits are left to the rules and a person: Claude isn't asked about them, and nothing about Claude shows on that tab.
 - **How its answers are checked:** the app looks each quote up in the file it names, at that row or a row or two away, and marks each read *Backed by the files*, *Partly backed* or *Couldn't verify*. A read for an item that wasn't flagged is dropped. An unbacked read is labelled a hunch, never shown as fact, which is how you tell when the model is wrong.
 - **A person decides:** the reads sit beside the rules' own reasons and suggested answers. Nothing Claude says changes a number, and the items stay with a person.
 - **Guardrails:** Claude has no tools, so it can only answer. File contents are labelled as data, not instructions, so text in a narration that "tells" Claude to do something is a warning, not an order. Its text is HTML-escaped on the page. Without a key in Secrets nothing involves Claude and nothing is sent.

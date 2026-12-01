@@ -17,8 +17,8 @@ payment run, and an early-payment discount calculator for the DSO target.
 | Source | How it updates |
 |---|---|
 | The client's Google Drive folder | Read live; re-read every 5 min or on **Refresh now**. Drop a new statement, master or bills file into the folder and the page changes. |
-| Uploads in the sidebar | A file is recognised by its name. A new sales register, master or bills file replaces the folder's; bank statements and branch invoices are added. |
-| "Extra bank lines" table in the sidebar | The 28 to 30 Nov Northstar lines arrived by email, so they sit here. Edit or add rows and results update immediately. |
+| **Add a file**, on the Files & settings tab | Drop a CSV or PDF. It's recognised by its name, and the tab says what it was taken as. A new sales register, master or bills file replaces the folder's; bank statements and branch invoices are added. A file it doesn't know is left out and listed under Data problems. Added files last for the session; put them in the Drive folder to keep them. |
+| "Northstar lines that came by email", on the Files & settings tab | The 28 to 30 Nov Northstar lines arrived by email, so they sit here. Edit or add rows and results update immediately. |
 | `data/config/*.csv` | Judgment calls kept as data: Shree Balaji's terms, MSME status, cash floor, stop-supply threshold, expected debits. |
 
 Files are recognised by name (`recon/loaders.py`, `ROLE_PATTERNS`): `sales_register…`, `customer_master…`,
@@ -98,9 +98,11 @@ Paste the printed lines into the app's Secrets (Streamlit Cloud: app menu > Sett
 
 ## Invoices and reminders by email (Resend)
 
-The **Invoices & reminders** tab lists, for every open invoice, which email is due: the invoice 7 days before its
-due date, then reminders 1, 7, 14 and 30 days after it (`data/config/outreach_schedule.csv`). Nothing is sent on
-its own. The admin picks a customer, reads and edits the drafted email (all their open invoices, each with a PDF:
+The **Invoices & reminders** tab is a calendar of every email the schedule asks for: the invoice 7 days before its
+due date, then reminders 1, 7, 14 and 30 days after it (`data/config/outreach_schedule.csv`). Each day shows one
+email per customer; click a day for the list. Today holds the backlog: an invoice that has already passed steps gets
+one email today, at the latest step it reached. Later days assume nothing is paid meanwhile. Nothing is sent on its
+own. Under the calendar, the admin picks one of today's emails, reads and edits the draft (all their open invoices, each with a PDF:
 the original if it's on file, otherwise a one-page summary built from the sales register), ticks a confirmation and
 clicks Send. In test mode the admin can choose which of their own addresses gets the test; a customer's address is
 refused. Reviewers can see everything but can't send.
@@ -121,14 +123,13 @@ is the dummy data.
 
 ## Claude, only on what the rules couldn't settle (optional: needs an Anthropic API key)
 
-The fixed rules handle what someone thought of in advance. Claude is used only when they can't. That means a credit
-the rules pass to a person, a file the app doesn't recognise, rows it couldn't read, or a file that breaks the
-processing. Then, in the background and once per version of the data, Claude reads every input file (with row
-numbers) and what the rules concluded. It gives its read on each flagged item: what it most likely is, the next step,
-and a warning if anything looks like fraud. The read shows right where the item is listed: credits on **Bank
-credits**, files and rows on **Data problems**. Every read must cite a file, a row and a quote, and the app looks each
-quote up in the real file (*Backed by the files* / *Partly backed* / *Couldn't verify*). When nothing is flagged,
-Claude isn't called at all.
+The fixed rules handle what someone thought of in advance. Claude is used only when they can't use a file: one the app
+doesn't recognise, rows it couldn't read, or a file that breaks the processing. Then, in the background and once per
+version of the data, Claude reads every input file (with row numbers) and what the rules concluded, and gives its read
+on each of those files: what it most likely is, the next step, and a warning if anything looks wrong. The read shows
+on **Data problems**. Every read must cite a file, a row and a quote, and the app looks each quote up in the real file
+(*Backed by the files* / *Partly backed* / *Couldn't verify*). Bank credits stay with the rules and a person: Claude
+isn't asked about them. When nothing is flagged, Claude isn't called at all.
 
 Claude only reads and answers: the request carries no tools, so it can't move money, post to Tally, send email or
 change a file. A read costs roughly $0.20 per version of the data, shared by everyone signed in.
@@ -140,6 +141,13 @@ model = "claude-opus-5-5"   # optional; this is the default
 ```
 
 Without the key the app is exactly as before, and nothing is sent anywhere.
+
+## Light and dark
+
+The sun / moon switch in the header (or Streamlit's ⋮ menu) changes the theme in place, with no reload; the choice
+is kept in the browser. Both themes are Streamlit's own (`.streamlit/config.toml`), so its inputs, menus and tables
+follow; the app's cards and visuals take their colours from the same switch. Scrolling eases to a stop, except for
+anyone whose system asks for reduced motion.
 
 ## Run locally
 

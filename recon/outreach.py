@@ -81,6 +81,51 @@ def plan(o, today: date, cfg: pd.DataFrame | None = None, contacts: pd.DataFrame
     return df
 
 
+STEP_TONE = {"Invoice": "green", "Friendly reminder": "blue", "Second reminder": "amber", "Firm reminder": "orange",
+             "Final notice": "red"}
+
+
+def when_text(days_from_due: int) -> str:
+    d = int(days_from_due)
+    return f"{-d} days before due" if d < 0 else "on the due date" if d == 0 else f"{d} day{'s' if d > 1 else ''} after due"
+
+
+def calendar(o, today: date, cfg: pd.DataFrame | None = None, contacts: pd.DataFrame | None = None) -> list[dict]:
+    """Every email the schedule asks for, one per customer per day, from today on, if nothing is paid meanwhile.
+    An invoice that has already passed steps gets one email today, at the latest step it reached (the backlog);
+    every later step lands on its own date. On a day with several of a customer's invoices, the most advanced
+    step sets the email, as in compose()."""
+    sched = schedule_table(cfg)
+    emails = {}
+    if contacts is not None and len(contacts):
+        emails = {str(r.customer_code).strip(): str(r.email).strip() for r in contacts.itertuples() if str(r.email).strip()}
+    hits = []
+    for i in o.result.ledger.values():
+        if i.open <= TOL:
+            continue
+        c = o.result.book.get(i.cust)
+        due = i.date + timedelta(days=c.credit_days)
+        steps = [(rank, s.step, due + timedelta(days=int(s.days_from_due))) for rank, s in enumerate(sched.itertuples())]
+        passed = [x for x in steps if x[2] <= today]
+        base = dict(code=c.code, customer=c.name, invoice=i.invoice_no, amount=round(i.open, 2), due=due)
+        if passed:
+            rank, step, on = passed[-1]
+            hits.append(dict(base, on=today, rank=rank, step=step, since=on if on < today else None))
+        hits += [dict(base, on=on, rank=rank, step=step, since=None) for rank, step, on in steps if on > today]
+    out = {}
+    for h in hits:
+        e = out.setdefault((h["on"], h["code"]), dict(on=h["on"], code=h["code"], customer=h["customer"], rank=-1,
+                                                       step="", since=None, invoices=[], total=0.0,
+                                                       email=emails.get(h["code"], "")))
+        if h["rank"] > e["rank"]:
+            e["rank"], e["step"] = h["rank"], h["step"]
+        if h["since"] and (e["since"] is None or h["since"] < e["since"]):
+            e["since"] = h["since"]
+        e["invoices"].append(dict(no=h["invoice"], amount=h["amount"], due=h["due"], step=h["step"]))
+        e["total"] = round(e["total"] + h["amount"], 2)
+    return sorted(out.values(), key=lambda e: (e["on"], -e["rank"], -e["total"]))
+
+
 def compose(rows: pd.DataFrame, customer_code: str) -> dict:
     """One email per customer: the most advanced step among their invoices sets the tone; every open invoice is
     listed, with how late it is."""

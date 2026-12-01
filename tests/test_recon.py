@@ -318,6 +318,26 @@ def test_outreach_schedule_steps(o):
     assert e["step"] == "Final notice" and set(e["invoices"]) == {"INV-1002", "INV-1031"} and "₹3,15,000" in e["text"]
 
 
+def test_reminder_calendar(o):
+    """The calendar: today holds one email per customer already due (the backlog, at the latest step reached), the
+    same customers the send list offers; every later step lands on its own day, one email per customer per day."""
+    from datetime import date
+    from recon import outreach
+    today = date(2026, 12, 1)
+    cal = outreach.calendar(o, today)
+    plan = outreach.plan(o, today)
+    now = [e for e in cal if e["on"] == today]
+    assert {e["code"] for e in now} == set(plan[plan.step != ""].customer_code)
+    assert all(e["since"] is not None and e["since"] < today for e in now)  # all of them were due before today
+    assert next(e for e in now if e["code"] == "C09")["step"] == "Final notice"
+    keys = [(e["on"], e["code"]) for e in cal]
+    assert len(keys) == len(set(keys))
+    assert all(e["on"] >= today for e in cal)
+    ganesh = [(e["on"].isoformat(), e["step"]) for e in cal if "INV-1035" in [i["no"] for i in e["invoices"]]]
+    assert ganesh == [("2026-12-02", "Invoice"), ("2026-12-10", "Friendly reminder"), ("2026-12-16", "Second reminder"),
+                      ("2026-12-23", "Firm reminder"), ("2027-01-08", "Final notice")]
+
+
 def test_mailer_test_mode_and_request(monkeypatch):
     """Test mode always sends to the test address; the request goes only to Resend, with the PDF attached."""
     import json

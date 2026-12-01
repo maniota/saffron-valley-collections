@@ -1,8 +1,24 @@
 <!doctype html>
 <html><head><meta charset="utf-8">
+<script>
+// light or dark: mirror the app's theme (data-sv-theme on the parent page), live, without a reload
+(function(){ const set=()=>{ let t='light'; try{ t=window.parent.document.documentElement.getAttribute('data-sv-theme')||'light'; }catch(e){} if(document.documentElement.dataset.theme!==t){ document.documentElement.dataset.theme=t; window.dispatchEvent(new Event('svtheme')); } }; set(); try{ new MutationObserver(set).observe(window.parent.document.documentElement,{attributes:true,attributeFilter:['data-sv-theme']}); }catch(e){} })();
+</script>
 <script src="https://cdn.jsdelivr.net/npm/d3@7.9.0/dist/d3.min.js"></script>
 <style>
-  :root { --ink:#1D1D1F; --ink2:#6E6E73; --ink3:#86868B; --accent:#0071E3; }
+  /* every colour is a variable, so a theme change needs no redraw. tt = tone text, tm = tone mark, mt = tone tint */
+  :root { --svg-ink:#000; --ink:#1D1D1F; --ink2:#6E6E73; --ink3:#86868B; --accent:#0071E3; --hair2:rgba(0,0,0,.08);
+    --surface:#fff; --card-stroke:rgba(0,113,227,.28); --sweep-bg:#EAF3FF; --sweep-bd:rgba(0,113,227,.35); --fs-bg:#F5F5F7;
+    --sh-c:#102A5E; --sh-o:.16;
+    --tt-green:#1E7B34; --tt-red:#C4000F; --tt-orange:#B53D00; --tt-gray:#5C5C61; --tt-accent:#0060C7;
+    --tm-green:#34C759; --tm-red:#FF3B30; --tm-orange:#FF9500; --tm-gray:#8E8E93; --tm-accent:#0071E3;
+    --mt-green:rgba(52,199,89,.13); --mt-red:rgba(255,59,48,.10); --mt-orange:rgba(255,149,0,.14); --mt-gray:rgba(142,142,147,.12); --mt-accent:rgba(0,122,255,.10); }
+  :root[data-theme="dark"] { --svg-ink:#F5F5F7; --ink:#F5F5F7; --ink2:#A1A1A6; --ink3:#8E8E93; --accent:#0A84FF; --hair2:rgba(255,255,255,.10);
+    --surface:#1C1C1E; --card-stroke:rgba(10,132,255,.5); --sweep-bg:#0E2D4D; --sweep-bd:rgba(10,132,255,.55); --fs-bg:#000;
+    --sh-c:#000; --sh-o:.55;
+    --tt-green:#30D158; --tt-red:#FF6961; --tt-orange:#FFB340; --tt-gray:#AEAEB2; --tt-accent:#64B5FF;
+    --tm-green:#30D158; --tm-red:#FF453A; --tm-orange:#FF9F0A; --tm-gray:#8E8E93; --tm-accent:#0A84FF;
+    --mt-green:rgba(48,209,88,.18); --mt-red:rgba(255,69,58,.20); --mt-orange:rgba(255,159,10,.20); --mt-gray:rgba(142,142,147,.22); --mt-accent:rgba(10,132,255,.20); }
   * { box-sizing:border-box; }
   html, body { margin:0; background:transparent; color:var(--ink); -webkit-font-smoothing:antialiased;
     font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text",Inter,"Segoe UI",sans-serif; }
@@ -26,12 +42,12 @@
   .chip.on { background:var(--accent); color:#fff; }
   /* full screen (Show every transaction): the map fills the window; Exit or Esc brings it back */
   .chip.exitfs { display:none; background:#1D1D1F; color:#F5F5F7; }
-  body.full { background:#F5F5F7; overflow:auto; }
+  body.full { background:var(--fs-bg); overflow:auto; }
   body.full .wrap { padding:22px 28px 28px; }
   body.full .chip.exitfs { display:inline-flex; align-items:center; gap:6px; }
   .legend { display:flex; gap:16px; flex-wrap:wrap; font-size:12px; color:var(--ink2); margin:2px 4px 8px; }
   .legend span::before { content:""; display:inline-block; width:9px; height:9px; border-radius:50%; margin-right:6px; vertical-align:-1px; background:var(--c); }
-  svg { display:block; overflow:visible; }
+  svg { display:block; overflow:visible; fill:var(--svg-ink); }  /* unfilled SVG text: black before, so still black in light */
   .colhead { font-size:11px; font-weight:700; letter-spacing:.09em; text-transform:uppercase; fill:var(--ink3); }
   .flow { transition:opacity .2s, fill-opacity .2s; }
   .dim { transition:opacity .2s; }
@@ -49,6 +65,14 @@
   .tip { position:fixed; pointer-events:none; max-width:440px; padding:12px 14px; border-radius:14px; font-size:12.5px; line-height:1.45;
     background:rgba(29,29,31,.94); color:#F5F5F7; box-shadow:0 14px 34px -12px rgba(0,0,0,.55); opacity:0; transition:opacity .12s; z-index:9; }
   .tip b { font-weight:650; } .tip .k { color:#A1A1A6; } .tip .todo { color:#7CC0FF; }
+
+  /* dark mode: surfaces and controls (everything else follows the variables above) */
+  :root[data-theme="dark"] .glass { background:linear-gradient(145deg,rgba(44,44,46,.80),rgba(28,28,30,.62)); border:1px solid rgba(255,255,255,.09);
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.06),0 16px 44px -18px rgba(0,0,0,.65); }
+  :root[data-theme="dark"] .chip { background:rgba(118,118,128,.24); }
+  :root[data-theme="dark"] .chip.on { background:var(--accent); color:#fff; }
+  :root[data-theme="dark"] .chip.exitfs { background:#F5F5F7; color:#1D1D1F; }
+  :root[data-theme="dark"] .tip { background:rgba(44,44,46,.97); box-shadow:0 14px 34px -12px rgba(0,0,0,.8), inset 0 0 0 1px rgba(255,255,255,.10); }
 </style></head>
 <body><div class="wrap">
   <div class="kpis" id="kpis"></div>
@@ -58,16 +82,15 @@
         <span>· ribbon width = rupees · hover anything · click a group to open it</span></div>
       <div class="chips"><button class="chip" id="attn">Show only what needs attention</button><button class="chip" id="all">Show every transaction</button><button class="chip exitfs" id="exitfs" title="Esc also works">Exit full screen ✕</button></div>
     </div>
-    <div class="legend"><span style="--c:#34C759">matched</span><span style="--c:#FF3B30">needs a person</span><span style="--c:#FF9500">bounced cheque</span><span style="--c:#8E8E93">not customer money / spending</span><span style="--c:#0071E3">our accounts</span></div>
+    <div class="legend"><span style="--c:var(--tm-green)">matched</span><span style="--c:var(--tm-red)">needs a person</span><span style="--c:var(--tm-orange)">bounced cheque</span><span style="--c:var(--tm-gray)">not customer money / spending</span><span style="--c:var(--tm-accent)">our accounts</span></div>
     <svg id="map"></svg>
   </div>
 </div>
 <div id="tip" class="tip"></div>
 <script>
 const D = __DATA__;
-const T = { green:["#1E7B34","#34C759","rgba(52,199,89,.13)"], red:["#C4000F","#FF3B30","rgba(255,59,48,.10)"],
-  orange:["#B53D00","#FF9500","rgba(255,149,0,.14)"], gray:["#5C5C61","#8E8E93","rgba(142,142,147,.12)"],
-  accent:["#0060C7","#0071E3","rgba(0,122,255,.10)"] };
+const tv = k => [`var(--tt-${k})`, `var(--tm-${k})`, `var(--mt-${k})`];   // [text, mark, tint] for a tone, theme-aware
+const T = { green:tv("green"), red:tv("red"), orange:tv("orange"), gray:tv("gray"), accent:tv("accent") };
 const L = v => "₹" + (Math.round(v / 1e3 + 1e-9) / 100).toFixed(2) + " L";
 const R = v => "₹" + Math.round(v).toLocaleString("en-IN");
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -80,10 +103,10 @@ const hide = () => tip.style.opacity = 0;
 const S = D.summary, N = D.accounts.find(a => a.name === "Northstar"), C = D.accounts.find(a => a.name === "Coastal");
 const tr = D.transfers.reduce((a, t) => a + t.value, 0);
 document.getElementById("kpis").innerHTML = [
-  ["#34C759", "Came in", S.money_in, `${S.lines_in} lines` + (tr ? `, plus the ${L(tr)} sweep` : "")],
-  ["#8E8E93", "Went out", S.money_out, `${S.lines_out} lines` + (tr ? `, not counting the sweep` : "")],
-  ["#FF3B30", "Needs a person", S.need, `${S.need_n} customer payments`],
-  ["#0071E3", "Cash at month end", S.closing, `started at ${L(S.opening)}`],
+  ["var(--tm-green)", "Came in", S.money_in, `${S.lines_in} lines` + (tr ? `, plus the ${L(tr)} sweep` : "")],
+  ["var(--tm-gray)", "Went out", S.money_out, `${S.lines_out} lines` + (tr ? `, not counting the sweep` : "")],
+  ["var(--tm-red)", "Needs a person", S.need, `${S.need_n} customer payments`],
+  ["var(--tm-accent)", "Cash at month end", S.closing, `started at ${L(S.opening)}`],
 ].map(([c, l, v, s]) => `<div class="glass kpi"><div class="l"><i style="background:${c}"></i>${l}</div>` +
   `<div class="v" data-to="${Math.round(v / 1e3 + 1e-9) / 100}">${L(v)}</div><div class="s">${s}</div></div>`).join("");
 
@@ -132,12 +155,12 @@ function render() {
 
   const defs = svg.append("defs");
   defs.append("filter").attr("id", "sh").attr("x", "-20%").attr("y", "-20%").attr("width", "140%").attr("height", "150%")
-    .append("feDropShadow").attr("dx", 0).attr("dy", 10).attr("stdDeviation", 12).attr("flood-color", "#102A5E").attr("flood-opacity", .16);
+    .append("feDropShadow").attr("dx", 0).attr("dy", 10).attr("stdDeviation", 12).style("flood-color", "var(--sh-c)").style("flood-opacity", "var(--sh-o)");
   Object.entries(T).forEach(([k, v]) => {
     ["in", "out"].forEach(dir => {
       const g = defs.append("linearGradient").attr("id", `gr-${k}-${dir}`).attr("x1", "0%").attr("x2", "100%");
-      g.append("stop").attr("offset", "0%").attr("stop-color", dir === "in" ? v[1] : "#0071E3").attr("stop-opacity", dir === "in" ? .55 : .22);
-      g.append("stop").attr("offset", "100%").attr("stop-color", dir === "in" ? "#0071E3" : v[1]).attr("stop-opacity", dir === "in" ? .22 : .55);
+      g.append("stop").attr("offset", "0%").style("stop-color", dir === "in" ? v[1] : "var(--tm-accent)").attr("stop-opacity", dir === "in" ? .55 : .22);
+      g.append("stop").attr("offset", "100%").style("stop-color", dir === "in" ? "var(--tm-accent)" : v[1]).attr("stop-opacity", dir === "in" ? .22 : .55);
     });
   });
 
@@ -167,7 +190,7 @@ function render() {
         const a0 = stack[acct]; stack[acct] += w + 3;
         const d = dir === "in" ? ribbon(X.catL, s0, s0 + sw, X.cardL, a0, a0 + w) : ribbon(X.cardR, a0, a0 + w, X.catR, s0, s0 + sw);
         gFlow.append("path").attr("d", d).attr("class", `flow dim f-${c.id}`).attr("data-tone", c.tone).attr("style", `--i:${gFlow.node().childElementCount}`)
-          .attr("fill", `url(#gr-${c.tone}-${dir})`).attr("fill-opacity", .9)
+          .style("fill", `url(#gr-${c.tone}-${dir})`).attr("fill-opacity", .9)
           .on("mouseenter", e => focus(c.id)).on("mouseleave", unfocus)
           .on("mousemove", e => show(e, `<b>${esc(c.name)} ${dir === "in" ? "→" : "←"} ${esc(acct)}</b><br>${L(v)}`));
         s0 += sw;
@@ -179,11 +202,11 @@ function render() {
   function pill(g, x, y, w, title, sub, tone, opts = {}) {
     const t = T[tone] || T.gray;
     g.append("rect").attr("x", x).attr("y", y - (opts.h || 46) / 2).attr("width", w).attr("height", opts.h || 46).attr("rx", 14)
-      .attr("fill", opts.solid ? t[1] : "#fff").attr("stroke", t[1]).attr("stroke-opacity", .55).attr("stroke-width", 1.2)
+      .style("fill", opts.solid ? t[1] : "var(--surface)").style("stroke", t[1]).attr("stroke-opacity", .55).attr("stroke-width", 1.2)
       .attr("filter", opts.shadow ? "url(#sh)" : null);
-    if (!opts.solid) g.append("rect").attr("x", x).attr("y", y - (opts.h || 46) / 2).attr("width", w).attr("height", opts.h || 46).attr("rx", 14).attr("fill", t[2]);
-    g.append("text").attr("x", x + 15).attr("y", y - 3).attr("font-size", 13).attr("font-weight", 650).attr("fill", opts.solid ? "#fff" : t[0]).text(title);
-    if (sub) g.append("text").attr("x", x + 15).attr("y", y + 13).attr("font-size", 12).attr("fill", opts.solid ? "rgba(255,255,255,.88)" : "#6E6E73").text(sub);
+    if (!opts.solid) g.append("rect").attr("x", x).attr("y", y - (opts.h || 46) / 2).attr("width", w).attr("height", opts.h || 46).attr("rx", 14).style("fill", t[2]);
+    g.append("text").attr("x", x + 15).attr("y", y - 3).attr("font-size", 13).attr("font-weight", 650).style("fill", opts.solid ? "#fff" : t[0]).text(title);
+    if (sub) g.append("text").attr("x", x + 15).attr("y", y + 13).attr("font-size", 12).style("fill", opts.solid ? "rgba(255,255,255,.88)" : "var(--ink2)").text(sub);
   }
 
   function side(cats, dir) {
@@ -198,16 +221,16 @@ function render() {
       // count badge when closed
       if (!c.isOpen) {
         const bx = dir === "in" ? cx - 12 : cx + c.w + 12;
-        g.append("circle").attr("cx", bx).attr("cy", c.cy).attr("r", 12).attr("fill", (T[c.tone] || T.gray)[1]);
+        g.append("circle").attr("cx", bx).attr("cy", c.cy).attr("r", 12).style("fill", (T[c.tone] || T.gray)[1]);
         g.append("text").attr("x", bx).attr("y", c.cy + 4).attr("text-anchor", "middle").attr("font-size", 11).attr("font-weight", 700)
-          .attr("fill", "#fff").text(c.n);
+          .style("fill", "#fff").text(c.n);
       }
       if (!c.isOpen) return;
       c.items.forEach(it => {
         const lx = dir === "in" ? X.leafL - it.w : X.leafR;
         const ex = dir === "in" ? X.leafL : X.leafR, sx = dir === "in" ? cx : cx + c.w, mx = (ex + sx) / 2;
-        gLeafLink.append("path").attr("class", `dim f-${c.id}`).attr("data-tone", it.tone).attr("fill", "none")
-          .attr("stroke", (T[it.tone] || T.gray)[1]).attr("stroke-opacity", .45).attr("stroke-width", 1.4)
+        gLeafLink.append("path").attr("class", `dim f-${c.id}`).attr("data-tone", it.tone).style("fill", "none")
+          .style("stroke", (T[it.tone] || T.gray)[1]).attr("stroke-opacity", .45).attr("stroke-width", 1.4)
           .attr("d", `M${ex},${it.cy}C${mx},${it.cy} ${mx},${c.cy} ${sx},${c.cy}`);
         const lg = gNode.append("g").attr("class", `dim hit f-${c.id}`).attr("data-tone", it.tone)
           .on("mouseenter", () => focus(c.id)).on("mouseleave", unfocus)
@@ -224,26 +247,26 @@ function render() {
   D.accounts.forEach(a => {
     const c = card[a.name], g = gNode.append("g");
     g.append("rect").attr("x", X.cardL).attr("y", c.y).attr("width", X.cardR - X.cardL).attr("height", c.h).attr("rx", 22)
-      .attr("fill", "#fff").attr("stroke", "rgba(0,113,227,.28)").attr("stroke-width", 1.4).attr("filter", "url(#sh)");
-    g.append("rect").attr("x", X.cardL).attr("y", c.y).attr("width", X.cardR - X.cardL).attr("height", 6).attr("rx", 3).attr("fill", "#0071E3");
+      .style("fill", "var(--surface)").style("stroke", "var(--card-stroke)").attr("stroke-width", 1.4).attr("filter", "url(#sh)");
+    g.append("rect").attr("x", X.cardL).attr("y", c.y).attr("width", X.cardR - X.cardL).attr("height", 6).attr("rx", 3).style("fill", "var(--tm-accent)");
     const tx = X.cardL + 18; let y = c.y + 34;
     g.append("text").attr("x", tx).attr("y", y).attr("font-size", 18).attr("font-weight", 700).attr("letter-spacing", "-.02em").text(a.name);
-    g.append("text").attr("x", tx).attr("y", y += 18).attr("font-size", 12).attr("fill", "#6E6E73").text(a.role);
-    const rows = [["Opening", a.opening, "#1D1D1F", ""], ["Money in", a.money_in, "#1E7B34", "+"]];
-    if (a.transfer_in) rows.push(["From " + D.transfers.find(t => t.target === a.name).source, a.transfer_in, "#0060C7", "+"]);
-    if (a.money_out) rows.push(["Money out", a.money_out, "#5C5C61", "−"]);
-    if (a.transfer_out) rows.push(["To " + D.transfers.find(t => t.source === a.name).target, a.transfer_out, "#0060C7", "−"]);
+    g.append("text").attr("x", tx).attr("y", y += 18).attr("font-size", 12).style("fill", "var(--ink2)").text(a.role);
+    const rows = [["Opening", a.opening, "var(--ink)", ""], ["Money in", a.money_in, "var(--tt-green)", "+"]];
+    if (a.transfer_in) rows.push(["From " + ((D.transfers.find(t => t.target === a.name) || {}).source || "our other account"), a.transfer_in, "var(--tt-accent)", "+"]);
+    if (a.money_out) rows.push(["Money out", a.money_out, "var(--tt-gray)", "−"]);
+    if (a.transfer_out) rows.push(["To " + ((D.transfers.find(t => t.source === a.name) || {}).target || "our other account"), a.transfer_out, "var(--tt-accent)", "−"]);
     y += 10;
     rows.forEach(([l, v, col, sgn]) => { y += 22;
-      g.append("text").attr("x", tx).attr("y", y).attr("font-size", 12.5).attr("fill", "#6E6E73").text(l);
+      g.append("text").attr("x", tx).attr("y", y).attr("font-size", 12.5).style("fill", "var(--ink2)").text(l);
       g.append("text").attr("x", X.cardR - 18).attr("y", y).attr("text-anchor", "end").attr("font-size", 13).attr("font-weight", 650)
-        .attr("fill", col).text(`${sgn}${L(v)}`); });
+        .style("fill", col).text(`${sgn}${L(v)}`); });
     y += 14;
-    g.append("line").attr("x1", tx).attr("x2", X.cardR - 18).attr("y1", y).attr("y2", y).attr("stroke", "rgba(0,0,0,.08)");
+    g.append("line").attr("x1", tx).attr("x2", X.cardR - 18).attr("y1", y).attr("y2", y).style("stroke", "var(--hair2)");
     y += 24;
     g.append("text").attr("x", tx).attr("y", y).attr("font-size", 13).attr("font-weight", 650).text("Closing");
     g.append("text").attr("x", X.cardR - 18).attr("y", y).attr("text-anchor", "end").attr("font-size", 17).attr("font-weight", 750)
-      .attr("fill", "#0071E3").text(L(a.closing));
+      .style("fill", "var(--accent)").text(L(a.closing));
   });
 
   // sweep between accounts
@@ -251,11 +274,11 @@ function render() {
     const a = card[t.source], b = card[t.target]; if (!a || !b) return;
     const x = (X.cardL + X.cardR) / 2, y0 = a.y + a.h + 6, y1 = b.y - 8;
     const g = gNode.append("g").attr("class", "hit").on("mousemove", e => show(e, `<b>Sweep ${esc(t.source)} → ${esc(t.target)}</b><br>${R(t.value)} on ${esc(t.date)} (${esc(t.ref)}). Our own money moving between our accounts: not income, not spending.`)).on("mouseleave", hide);
-    g.append("line").attr("x1", x).attr("x2", x).attr("y1", y0).attr("y2", y1 - 8).attr("stroke", "#0071E3").attr("stroke-width", 3).attr("stroke-dasharray", "2 6").attr("stroke-linecap", "round");
-    g.append("path").attr("d", `M${x - 8},${y1 - 12} L${x},${y1} L${x + 8},${y1 - 12}`).attr("fill", "none").attr("stroke", "#0071E3").attr("stroke-width", 3).attr("stroke-linecap", "round");
+    g.append("line").attr("x1", x).attr("x2", x).attr("y1", y0).attr("y2", y1 - 8).style("stroke", "var(--accent)").attr("stroke-width", 3).attr("stroke-dasharray", "2 6").attr("stroke-linecap", "round");
+    g.append("path").attr("d", `M${x - 8},${y1 - 12} L${x},${y1} L${x + 8},${y1 - 12}`).style("fill", "none").style("stroke", "var(--accent)").attr("stroke-width", 3).attr("stroke-linecap", "round");
     const label = `Sweep ${L(t.value)} · ${t.date}`, w = tw(label, F1) + 26, ly = (y0 + y1) / 2 - 4;
-    g.append("rect").attr("x", x - w / 2).attr("y", ly - 15).attr("width", w).attr("height", 30).attr("rx", 15).attr("fill", "#EAF3FF").attr("stroke", "rgba(0,113,227,.35)");
-    g.append("text").attr("x", x).attr("y", ly + 4.5).attr("text-anchor", "middle").attr("font-size", 13).attr("font-weight", 650).attr("fill", "#0060C7").text(label);
+    g.append("rect").attr("x", x - w / 2).attr("y", ly - 15).attr("width", w).attr("height", 30).attr("rx", 15).style("fill", "var(--sweep-bg)").style("stroke", "var(--sweep-bd)");
+    g.append("text").attr("x", x).attr("y", ly + 4.5).attr("text-anchor", "middle").attr("font-size", 13).attr("font-weight", 650).style("fill", "var(--tt-accent)").text(label);
   });
 }
 
@@ -270,10 +293,12 @@ function setAll(on) { showAll = on; const b = document.getElementById("all"); b.
 // the browser allows it, it also goes truly full screen. Exit, Esc, or the browser's own Esc brings everything back.
 let full = false, realFs = false, savedStyle = "";
 const frame = window.frameElement;
+const fsBg = () => document.documentElement.dataset.theme === "dark" ? "#000" : "#F5F5F7";
+window.addEventListener("svtheme", () => { if (full && frame) frame.style.background = fsBg(); });
 function enterFull() {
   if (full) return; full = true; document.body.classList.add("full");
   if (frame) { savedStyle = frame.getAttribute("style") || "";
-    frame.style.cssText = "position:fixed;left:0;top:0;width:100vw;height:100vh;z-index:2147483000;border:0;background:#F5F5F7;";
+    frame.style.cssText = "position:fixed;left:0;top:0;width:100vw;height:100vh;z-index:2147483000;border:0;background:" + fsBg() + ";";
   }
   try { const de = document.documentElement, r = de.requestFullscreen && de.requestFullscreen(); if (r && r.catch) r.catch(() => {}); } catch (e) {}
   window.scrollTo(0, 0);

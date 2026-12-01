@@ -1,0 +1,205 @@
+<!doctype html>
+<html><head><meta charset="utf-8">
+<script>
+/* mirror the app's light / dark theme (set on the page's <html> as data-sv-theme) */
+(function(){ const set=()=>{ let t='light'; try{ t=window.parent.document.documentElement.getAttribute('data-sv-theme')||'light'; }catch(e){} if(document.documentElement.dataset.theme!==t){ document.documentElement.dataset.theme=t; window.dispatchEvent(new Event('svtheme')); } }; set(); try{ new MutationObserver(set).observe(window.parent.document.documentElement,{attributes:true,attributeFilter:['data-sv-theme']}); }catch(e){} })();
+</script>
+<style>
+  :root { --ink:#1D1D1F; --ink2:#6E6E73; --ink3:#86868B; --accent:#0071E3; --on-accent:#fff;
+    --card:linear-gradient(145deg,rgba(255,255,255,.93),rgba(255,255,255,.66)); --card-line:rgba(255,255,255,.95);
+    --card-shadow:inset 0 1px 0 #fff,0 16px 44px -18px rgba(16,42,94,.24),0 2px 6px rgba(16,42,94,.05);
+    --cell:rgba(255,255,255,.62); --cell-line:rgba(0,0,0,.06); --cell-off:rgba(118,118,128,.05); --cell-hover:rgba(255,255,255,.98);
+    --panel:rgba(255,255,255,.5); --btn:rgba(118,118,128,.12); --btn-hover:rgba(118,118,128,.2); --line:rgba(0,0,0,.07);
+    --green-fg:#1E7B34; --green-bg:rgba(52,199,89,.16); --blue-fg:#0060C7; --blue-bg:rgba(0,122,255,.12);
+    --red-fg:#C4000F; --red-bg:rgba(255,59,48,.13); --orange-fg:#B53D00; --orange-bg:rgba(255,149,0,.17);
+    --amber-fg:#8A5300; --amber-bg:rgba(255,204,0,.22); --gray-fg:#5C5C61; --gray-bg:rgba(142,142,147,.16); }
+  :root[data-theme="dark"] { --ink:#F5F5F7; --ink2:#A1A1A6; --ink3:#8E8E93; --accent:#0A84FF;
+    --card:linear-gradient(145deg,rgba(44,44,46,.80),rgba(28,28,30,.62)); --card-line:rgba(255,255,255,.09);
+    --card-shadow:inset 0 1px 0 rgba(255,255,255,.06),0 16px 44px -18px rgba(0,0,0,.65);
+    --cell:rgba(255,255,255,.045); --cell-line:rgba(255,255,255,.07); --cell-off:rgba(255,255,255,.015); --cell-hover:rgba(255,255,255,.09);
+    --panel:rgba(0,0,0,.22); --btn:rgba(118,118,128,.24); --btn-hover:rgba(118,118,128,.36); --line:rgba(255,255,255,.08);
+    --green-fg:#30D158; --green-bg:rgba(48,209,88,.18); --blue-fg:#64B5FF; --blue-bg:rgba(10,132,255,.20);
+    --red-fg:#FF6961; --red-bg:rgba(255,69,58,.20); --orange-fg:#FFB340; --orange-bg:rgba(255,159,10,.20);
+    --amber-fg:#FFD60A; --amber-bg:rgba(255,214,10,.18); --gray-fg:#AEAEB2; --gray-bg:rgba(142,142,147,.22); }
+  * { box-sizing:border-box; }
+  html, body { margin:0; background:transparent; color:var(--ink); -webkit-font-smoothing:antialiased;
+    font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text",Inter,"Segoe UI",sans-serif; }
+  .card { margin:2px 4px 14px; padding:18px 20px 16px; border-radius:22px; background:var(--card);
+    border:1px solid var(--card-line); box-shadow:var(--card-shadow); }
+  .wrap { display:grid; grid-template-columns:minmax(0,1fr) 300px; gap:16px; align-items:start; }
+  @media (max-width: 860px) { .wrap { grid-template-columns:1fr; } }
+
+  /* month */
+  .top { display:flex; align-items:center; justify-content:space-between; gap:12px; margin:0 2px 12px; flex-wrap:wrap; }
+  .month { display:flex; align-items:center; gap:10px; }
+  .month h2 { margin:0; font-size:20px; font-weight:700; letter-spacing:-.02em; min-width:170px; }
+  .nav { width:30px; height:30px; border-radius:50%; border:0; background:var(--btn); color:var(--ink); cursor:pointer;
+    display:grid; place-items:center; font-size:15px; transition:background .2s, opacity .2s; font-family:inherit; }
+  .nav:hover { background:var(--btn-hover); } .nav:disabled { opacity:.3; cursor:default; }
+  .today-btn { border:0; border-radius:980px; padding:6px 13px; font-size:12.5px; font-weight:650; cursor:pointer;
+    background:var(--btn); color:var(--ink); font-family:inherit; transition:background .2s; }
+  .today-btn:hover { background:var(--btn-hover); }
+  .sum { font-size:12.5px; color:var(--ink2); } .sum b { color:var(--ink); font-weight:650; }
+  .dow, .grid { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); gap:5px; }
+  .dow div { font-size:11px; font-weight:650; color:var(--ink3); text-transform:uppercase; letter-spacing:.06em; padding:0 8px 6px; }
+  .grid { grid-auto-rows:var(--rowh, 100px); }
+  .cell { position:relative; border-radius:12px; background:var(--cell); border:1px solid var(--cell-line); padding:7px 7px 6px;
+    display:flex; flex-direction:column; gap:3px; overflow:hidden; cursor:pointer; text-align:left; font-family:inherit; color:inherit;
+    transition:background .2s ease, transform .2s cubic-bezier(.32,.72,0,1), box-shadow .2s ease, border-color .2s ease;
+    animation:rise .5s cubic-bezier(.32,.72,0,1) backwards; animation-delay:var(--d, 0s); }
+  .cell:hover { background:var(--cell-hover); transform:translateY(-1px); box-shadow:0 8px 20px -14px rgba(16,42,94,.45); }
+  .cell.off { background:var(--cell-off); cursor:default; } .cell.off:hover { transform:none; box-shadow:none; }
+  .cell.off .n, .cell.past .n { color:var(--ink3); opacity:.55; }
+  .cell.sel { border-color:var(--accent); box-shadow:0 0 0 1px var(--accent) inset; }
+  .cell:focus-visible { outline:2px solid var(--accent); outline-offset:1px; }
+  .n { font-size:12.5px; font-weight:650; display:flex; align-items:center; gap:6px; height:20px; }
+  .cell.today .n span { background:var(--accent); color:var(--on-accent); border-radius:980px; min-width:22px; height:20px;
+    display:inline-grid; place-items:center; padding:0 6px; }
+  .cell.today .n em { font-style:normal; font-size:10.5px; font-weight:700; color:var(--accent); letter-spacing:.02em; }
+  .p { display:flex; align-items:center; gap:4px; font-size:11px; font-weight:600; line-height:1; padding:4px 5px; border-radius:6px;
+    white-space:nowrap; overflow:hidden; text-overflow:ellipsis; min-width:0; }
+  .p i { flex:none; width:6px; height:6px; border-radius:50%; background:currentColor; }
+  .p span { overflow:hidden; text-overflow:ellipsis; }
+  .more { font-size:11px; color:var(--ink2); padding:1px 6px; font-weight:600; }
+  .t-green { color:var(--green-fg); background:var(--green-bg); } .t-blue { color:var(--blue-fg); background:var(--blue-bg); }
+  .t-amber { color:var(--amber-fg); background:var(--amber-bg); } .t-orange { color:var(--orange-fg); background:var(--orange-bg); }
+  .t-red { color:var(--red-fg); background:var(--red-bg); } .t-gray { color:var(--gray-fg); background:var(--gray-bg); }
+
+  /* the chosen day */
+  .side { border-radius:16px; background:var(--panel); border:1px solid var(--line); display:flex; flex-direction:column; min-height:0; }
+  .side .h { padding:16px 16px 10px; border-bottom:1px solid var(--line); }
+  .side .h .d { font-size:16px; font-weight:700; letter-spacing:-.015em; display:flex; align-items:center; gap:8px; }
+  .side .h .d em { font-style:normal; font-size:11px; font-weight:700; color:var(--on-accent); background:var(--accent); border-radius:980px; padding:2px 8px; }
+  .side .h .c { font-size:12.5px; color:var(--ink2); margin-top:3px; line-height:1.4; }
+  .list { overflow:auto; padding:8px 10px 10px; flex:1; min-height:0; }
+  .it { display:grid; grid-template-columns:4px 1fr auto; gap:0 11px; padding:10px 6px 11px; border-bottom:1px solid var(--line);
+    animation:rise .45s cubic-bezier(.32,.72,0,1) backwards; animation-delay:var(--d, 0s); }
+  .it:last-child { border-bottom:0; }
+  .it .bar { grid-column:1; grid-row:1 / span 5; border-radius:4px; background:currentColor; }
+  .it .s { grid-column:2; grid-row:1; font-size:11.5px; font-weight:700; letter-spacing:.01em; }
+  .it .a { grid-column:3; grid-row:1; font-size:13px; font-weight:650; font-variant-numeric:tabular-nums; text-align:right; color:var(--ink); }
+  .it .w { grid-column:2 / span 2; font-size:13.5px; font-weight:650; color:var(--ink); margin-top:2px; }
+  .it .i { grid-column:2 / span 2; font-size:12px; color:var(--ink2); margin-top:3px; line-height:1.4; }
+  .it .late { grid-column:2 / span 2; font-size:12px; color:var(--orange-fg); margin-top:2px; font-weight:600; }
+  .it .na { grid-column:2 / span 2; font-size:11.5px; color:var(--ink3); margin-top:2px; }
+  .empty { padding:28px 12px; text-align:center; font-size:13px; color:var(--ink2); line-height:1.5; }
+
+  /* the five emails, in order */
+  .steps { display:flex; align-items:center; flex-wrap:wrap; gap:6px 4px; margin-top:14px; padding-top:12px; border-top:1px solid var(--line); }
+  .steps .lbl { font-size:12px; font-weight:650; color:var(--ink2); margin-right:4px; }
+  .steps .st { display:inline-flex; align-items:center; gap:5px; font-size:11.5px; font-weight:650; padding:3px 9px; border-radius:980px; }
+  .steps .st small { font-weight:500; opacity:.85; }
+  .steps .ar { color:var(--ink3); font-size:12px; }
+
+  @keyframes rise { from { opacity:0; transform:translateY(6px) scale(.985); } }
+  @keyframes fade { from { opacity:0; } }
+  .side .h, .list { animation:fade .35s ease backwards; }
+  @media (prefers-reduced-motion: reduce) { .cell, .it, .side .h, .list { animation:none !important; } .cell { transition:none; } }
+</style></head>
+<body>
+<div class="card">
+  <div class="wrap">
+    <div>
+      <div class="top">
+        <div class="month">
+          <button class="nav" id="prev" aria-label="Previous month">‹</button>
+          <h2 id="mname"></h2>
+          <button class="nav" id="next" aria-label="Next month">›</button>
+          <button class="today-btn" id="tod">Today</button>
+        </div>
+        <div class="sum" id="sum"></div>
+      </div>
+      <div class="dow"><div>Mon</div><div>Tue</div><div>Wed</div><div>Thu</div><div>Fri</div><div>Sat</div><div>Sun</div></div>
+      <div class="grid" id="grid"></div>
+    </div>
+    <div class="side" id="side"></div>
+  </div>
+  <div class="steps" id="steps"></div>
+</div>
+<script>
+const D = __DATA__;
+const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const iso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+const parse = s => { const [y, m, d] = s.split("-").map(Number); return new Date(y, m - 1, d); };
+const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+const TODAY = parse(D.today), T = D.today;
+const byDay = {};
+D.emails.forEach(e => (byDay[e.on] = byDay[e.on] || []).push(e));
+const first = new Date(TODAY.getFullYear(), TODAY.getMonth(), 1);
+const lastE = D.emails.length ? parse(D.emails[D.emails.length - 1].on) : TODAY;
+const last = new Date(lastE.getFullYear(), lastE.getMonth(), 1);
+const weeksOf = m => { const off = (m.getDay() + 6) % 7, days = new Date(m.getFullYear(), m.getMonth() + 1, 0).getDate(); return Math.ceil((off + days) / 7); };
+let WEEKS = 0; for (let m = new Date(first); m <= last; m = new Date(m.getFullYear(), m.getMonth() + 1, 1)) WEEKS = Math.max(WEEKS, weeksOf(m));
+let cur = new Date(first), sel = T;
+document.documentElement.style.setProperty("--rowh", (D.row_h || 100) + "px");
+
+function summary() {
+  const n = d => (byDay[d] || []).length;
+  let week = 0; for (let i = 1; i <= 7; i++) { const d = new Date(TODAY); d.setDate(d.getDate() + i); week += n(iso(d)); }
+  document.getElementById("sum").innerHTML = `<b>${n(T)}</b> to send today · <b>${week}</b> in the next 7 days`;
+}
+
+function month() {
+  const g = document.getElementById("grid");
+  document.getElementById("mname").textContent = `${MONTHS[cur.getMonth()]} ${cur.getFullYear()}`;
+  document.getElementById("prev").disabled = cur <= first;
+  document.getElementById("next").disabled = cur >= last;
+  const start = new Date(cur); start.setDate(1 - ((cur.getDay() + 6) % 7));
+  let html = "";
+  for (let i = 0; i < WEEKS * 7; i++) {
+    const d = new Date(start); d.setDate(start.getDate() + i);
+    const k = iso(d), inMonth = d.getMonth() === cur.getMonth(), list = byDay[k] || [];
+    const past = d < TODAY && k !== T;
+    const cls = ["cell", inMonth ? "" : "off", past ? "past" : "", k === T ? "today" : "", k === sel ? "sel" : ""].join(" ");
+    const show = inMonth && !past ? list : [];
+    const room = Math.max(1, Math.floor(((D.row_h || 100) - 30) / 22));
+    const pills = (show.length > room ? show.slice(0, room - 1) : show)
+      .map(e => `<div class="p t-${e.tone}" title="${esc(e.step)} · ${esc(e.full)}"><i></i><span>${esc(e.customer)}</span></div>`).join("");
+    const more = show.length > room ? `<div class="more">+${show.length - room + 1} more</div>` : "";
+    const label = `${d.getDate()} ${MONTHS[d.getMonth()]}: ${show.length} email${show.length === 1 ? "" : "s"}`;
+    html += `<button class="${cls}" data-k="${k}" ${inMonth && !past ? "" : 'tabindex="-1"'} aria-label="${label}" style="--d:${Math.min(i * 0.012, 0.4)}s">
+      <div class="n"><span>${d.getDate()}</span>${k === T ? "<em>TODAY</em>" : ""}</div>${pills}${more}</button>`;
+  }
+  g.innerHTML = html;
+  g.querySelectorAll(".cell").forEach(c => c.addEventListener("click", () => {
+    if (c.classList.contains("off") || c.classList.contains("past")) return;
+    sel = c.dataset.k; g.querySelectorAll(".cell.sel").forEach(x => x.classList.remove("sel")); c.classList.add("sel"); side();
+  }));
+}
+
+function side() {
+  const d = parse(sel), list = byDay[sel] || [], isToday = sel === T;
+  const late = list.filter(e => e.since).length;
+  let c;
+  if (!list.length) c = "No emails on this day.";
+  else if (isToday) c = `${list.length} email${list.length === 1 ? "" : "s"} to send` + (late ? `. ${late === list.length ? "All" : late} of them should have gone out earlier.` : ".");
+  else c = `${list.length} email${list.length === 1 ? "" : "s"} will be due, if these invoices are still unpaid.`;
+  const items = list.map((e, i) => `<div class="it c-${e.tone}" style="--d:${Math.min(i * 0.04, 0.4)}s">
+      <div class="bar t-${e.tone}" style="color:var(--${e.tone}-fg)"></div>
+      <div class="s" style="color:var(--${e.tone}-fg)">${esc(e.step)}</div><div class="a">${esc(e.total)}</div>
+      <div class="w">${esc(e.full)}</div>
+      <div class="i">${e.invoices.map(x => `${esc(x.no)} · ${esc(x.amount)} · due ${esc(x.due)}`).join("<br>")}</div>
+      ${e.since ? `<div class="late">Was due ${esc(e.since)}</div>` : ""}
+      ${e.email ? "" : `<div class="na">No email address on file yet</div>`}
+    </div>`).join("");
+  document.getElementById("side").innerHTML = `<div class="h"><div class="d">${DAYS[d.getDay()]} ${d.getDate()} ${MONTHS[d.getMonth()]}${isToday ? "<em>Today</em>" : ""}</div>
+    <div class="c">${esc(c)}</div></div><div class="list">${items || `<div class="empty">Nothing goes out this day.</div>`}</div>`;
+}
+
+document.getElementById("steps").innerHTML = `<span class="lbl">The five emails</span>` + D.steps.map((s, i) =>
+  `${i ? '<span class="ar">→</span>' : ""}<span class="st t-${s.tone}">${esc(s.step)} <small>${esc(s.when)}</small></span>`).join("");
+document.getElementById("prev").onclick = () => { if (cur > first) { cur = new Date(cur.getFullYear(), cur.getMonth() - 1, 1); month(); } };
+document.getElementById("next").onclick = () => { if (cur < last) { cur = new Date(cur.getFullYear(), cur.getMonth() + 1, 1); month(); } };
+document.getElementById("tod").onclick = () => { cur = new Date(first); sel = T; month(); side(); };
+function fit() {  // the day list is as tall as the month beside it and scrolls inside; the frame fits the card
+  const left = document.querySelector(".wrap > div"), sd = document.getElementById("side");
+  sd.style.height = matchMedia("(max-width: 860px)").matches ? "420px" : left.offsetHeight + "px";
+  try { const f = window.frameElement, h = Math.ceil(document.documentElement.getBoundingClientRect().height) + 2;
+    if (f && Math.abs(f.offsetHeight - h) > 2) { f.style.height = h + "px"; f.setAttribute("height", h);
+      const box = f.closest('[data-testid="stElementContainer"]'); if (box) { box.style.height = h + "px"; box.style.flex = "0 0 " + h + "px"; } } } catch (e) {}
+}
+addEventListener("resize", fit);
+summary(); month(); side(); fit();
+</script>
+</body></html>

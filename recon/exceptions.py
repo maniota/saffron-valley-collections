@@ -125,7 +125,7 @@ def context(files, o, extra_inputs: dict[str, pd.DataFrame] | None = None) -> tu
         df.to_csv(buf, index=False)
         rows = buf.getvalue().strip().splitlines()
         index[name] = rows
-        parts.append(f"=== FILE: {name} (entered in the app's sidebar; CSV, row 1 is the header) ===\n"
+        parts.append(f"=== FILE: {name} (entered in the app's Files & settings tab; CSV, row 1 is the header) ===\n"
                      + "\n".join(f"{i}: {r}" for i, r in enumerate(rows, 1)))
     c = o.cash
     parts += [

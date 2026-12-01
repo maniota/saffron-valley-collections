@@ -190,7 +190,7 @@ def payment_run(inputs, vend_ov: pd.DataFrame, outflows: pd.DataFrame, settings:
     opening_date = ns.iloc[-1].date if len(ns) else as_of
     exp = outflows.copy()
     exp_total, exp_items = 0.0, []
-    if len(exp):  # debits listed in expected_outflows.csv or the sidebar, each with the basis it was taken from
+    if len(exp):  # debits listed in expected_outflows.csv or the Files & settings tab, each with the basis it was taken from
         exp["date"] = exp["date"].map(lambda d: to_date(d) if str(d).strip() else None)
         exp["amount"] = exp["amount"].map(lambda x: amt(x) if str(x).strip() else 0.0)  # "38,210" and "₹38,210" both work
         exp = exp[exp.date.notna() & (exp.amount > 0)]

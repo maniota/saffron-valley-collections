@@ -1,8 +1,28 @@
 <!doctype html>
 <html><head><meta charset="utf-8">
+<script>
+// light or dark: mirror the app's theme (data-sv-theme on the parent page), live, without a reload
+(function(){ const set=()=>{ let t='light'; try{ t=window.parent.document.documentElement.getAttribute('data-sv-theme')||'light'; }catch(e){} if(document.documentElement.dataset.theme!==t){ document.documentElement.dataset.theme=t; window.dispatchEvent(new Event('svtheme')); } }; set(); try{ new MutationObserver(set).observe(window.parent.document.documentElement,{attributes:true,attributeFilter:['data-sv-theme']}); }catch(e){} })();
+</script>
 <script src="https://cdn.jsdelivr.net/npm/d3@7.9.0/dist/d3.min.js"></script>
 <style>
-  :root { --ink:#1D1D1F; --ink2:#6E6E73; --ink3:#86868B; --accent:#0071E3; }
+  /* every colour is a variable, so a theme change needs no redraw. tt = tone text, tm = tone mark, pt = tone tint */
+  :root { --svg-ink:#000; --ink:#1D1D1F; --ink2:#6E6E73; --ink3:#86868B; --accent:#0071E3; --ink-sub:#3A3A3C;
+    --hair:rgba(0,0,0,.06); --hair2:rgba(0,0,0,.08); --zero:rgba(0,0,0,.14); --conn:rgba(0,0,0,.2); --halo:#fff;
+    --stripe:rgba(118,118,128,.045); --stripe2:rgba(118,118,128,.04); --track:rgba(118,118,128,.09); --stopzone:rgba(255,59,48,.07);
+    --rowhover:rgba(118,118,128,.06); --on-green:#fff; --held:#C7C7CC; --mint:#A8E2B6; --mint-ink:#1E7B34; --cgray:#D1D1D6; --cgray-ink:#5C5C61;
+    --tt-green:#1E7B34; --tt-red:#C4000F; --tt-orange:#B53D00; --tt-gray:#5C5C61; --tt-accent:#0060C7; --tt-amber:#8A5300; --tt-purple:#7A3A9F;
+    --tm-green:#34C759; --tm-red:#FF3B30; --tm-orange:#FF9500; --tm-gray:#A1A1A6; --tm-accent:#0071E3; --tm-amber:#FFCC00; --tm-purple:#AF52DE; --tm-pay:#8E8E93;
+    --pt-red:rgba(255,59,48,.12); --pt-orange:rgba(255,149,0,.15); --pt-amber:rgba(255,204,0,.25); --pt-accent:rgba(0,122,255,.12);
+    --pt-green:rgba(52,199,89,.14); --pt-gray:rgba(142,142,147,.16); --pt-purple:rgba(175,82,222,.14); }
+  :root[data-theme="dark"] { --svg-ink:#F5F5F7; --ink:#F5F5F7; --ink2:#A1A1A6; --ink3:#8E8E93; --accent:#0A84FF; --ink-sub:#D1D1D6;
+    --hair:rgba(255,255,255,.10); --hair2:rgba(255,255,255,.10); --zero:rgba(255,255,255,.22); --conn:rgba(255,255,255,.3); --halo:#1C1C1E;
+    --stripe:rgba(118,118,128,.11); --stripe2:rgba(118,118,128,.10); --track:rgba(118,118,128,.24); --stopzone:rgba(255,69,58,.13);
+    --rowhover:rgba(118,118,128,.16); --on-green:#05280F; --held:#636366; --mint:#2D6E40; --mint-ink:#B4F2C4; --cgray:#48484A; --cgray-ink:#D1D1D6;
+    --tt-green:#30D158; --tt-red:#FF6961; --tt-orange:#FFB340; --tt-gray:#AEAEB2; --tt-accent:#64B5FF; --tt-amber:#FFD60A; --tt-purple:#DA8FFF;
+    --tm-green:#30D158; --tm-red:#FF453A; --tm-orange:#FF9F0A; --tm-gray:#8E8E93; --tm-accent:#0A84FF; --tm-amber:#FFD60A; --tm-purple:#BF5AF2; --tm-pay:#8E8E93;
+    --pt-red:rgba(255,69,58,.20); --pt-orange:rgba(255,159,10,.20); --pt-amber:rgba(255,214,10,.18); --pt-accent:rgba(10,132,255,.20);
+    --pt-green:rgba(48,209,88,.18); --pt-gray:rgba(142,142,147,.22); --pt-purple:rgba(191,90,242,.20); }
   * { box-sizing:border-box; }
   html, body { margin:0; background:transparent; color:var(--ink); -webkit-font-smoothing:antialiased;
     font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text",Inter,"Segoe UI",sans-serif; }
@@ -20,10 +40,10 @@
   .chip b { font-weight:650; } .chip .w { color:var(--ink2); }
   .chip.red { background:rgba(255,59,48,.1); color:#C4000F; } .chip.accent { background:rgba(0,122,255,.1); color:#0060C7; }
   .chip.green { background:rgba(52,199,89,.13); color:#1E7B34; } .chip.orange { background:rgba(255,149,0,.14); color:#B53D00; } .chip.purple { background:rgba(175,82,222,.12); color:#7A3A9F; }
-  svg { display:block; overflow:visible; }
-  .axis text { font-size:11px; fill:var(--ink3); } .axis path, .axis line { stroke:rgba(0,0,0,.08); }
+  svg { display:block; overflow:visible; fill:var(--svg-ink); }  /* unfilled SVG text: black before, so still black in light */
+  .axis text { font-size:11px; fill:var(--ink3); } .axis path, .axis line { stroke:var(--hair2); }
   .hit { cursor:default; }
-  text.halo { paint-order:stroke; stroke:#fff; stroke-width:5px; stroke-linejoin:round; }
+  text.halo { paint-order:stroke; stroke:var(--halo); stroke-width:5px; stroke-linejoin:round; }
 
   /* bank credits: where the money stands, then the few to look at */
   .mix { display:flex; gap:3px; height:30px; margin:14px 0 10px; }
@@ -33,23 +53,43 @@
   .keys span::before { content:""; display:inline-block; width:10px; height:10px; border-radius:3px; margin-right:7px; vertical-align:-1px; background:var(--c); }
   .keys b { color:var(--ink); font-weight:650; }
   .sec { font-size:13px; font-weight:700; margin:22px 0 6px; } .sec span { font-weight:500; color:var(--ink2); }
-  .rows { border-top:1px solid rgba(0,0,0,.06); }
-  .row { display:grid; grid-template-columns:12px 96px minmax(150px, 220px) 1fr; gap:12px; align-items:center; padding:10px 6px;
-    border-bottom:1px solid rgba(0,0,0,.06); font-size:13.5px; cursor:default; border-radius:10px; }
-  .row:hover { background:rgba(118,118,128,.06); }
+  .rows { border-top:1px solid var(--hair); }
+  .item { border-bottom:1px solid var(--hair); }
+  .row { display:grid; grid-template-columns:12px 96px minmax(150px, 220px) 1fr auto; gap:12px; align-items:center; padding:10px 6px;
+    font-size:13.5px; cursor:pointer; border-radius:10px; outline:none; }
+  .row:hover, .row:focus-visible { background:var(--rowhover); }
+  .row .end { display:flex; align-items:center; gap:10px; justify-self:end; }
+  .chev { display:inline-block; color:var(--ink3); font-size:17px; line-height:1; transition:transform .2s ease; }
+  .item.open .chev { transform:rotate(90deg); }
+  .det { display:none; padding:0 8px 14px 30px; font-size:13px; line-height:1.5; color:var(--ink-sub); }
+  .item.open .det { display:block; animation:vIn .3s cubic-bezier(.32,.72,0,1); }
+  .det .k { font-size:12px; color:var(--ink3); margin-bottom:3px; overflow-wrap:anywhere; }
+  .det .todo2 { margin-top:4px; } .det .todo2 b { color:var(--tt-accent); font-weight:650; }
+  @media (prefers-reduced-motion: reduce) { .item.open .det { animation:none; } }
   .row::before { content:""; width:10px; height:10px; border-radius:3px; background:var(--c); }
   .row .a { font-weight:700; font-variant-numeric:tabular-nums; text-align:right; } .row .n { font-weight:600; }
-  .row .i { color:#3A3A3C; }
+  .row .i { color:var(--ink-sub); }
 
 
   .prow { display:grid; grid-template-columns:150px minmax(140px, 210px) 1fr auto; gap:14px; align-items:center; padding:10px 6px;
-    border-bottom:1px solid rgba(0,0,0,.06); font-size:13.5px; cursor:default; border-radius:10px; }
-  .prow:hover { background:rgba(118,118,128,.06); }
+    border-bottom:1px solid var(--hair); font-size:13.5px; cursor:default; border-radius:10px; }
+  .prow:hover { background:var(--rowhover); }
   .ptag { justify-self:start; font-size:11.5px; font-weight:700; padding:3px 10px; border-radius:980px; white-space:nowrap; }
-  .pwho { font-weight:650; } .pwhat { color:#3A3A3C; } .pamt { font-weight:700; font-variant-numeric:tabular-nums; text-align:right; white-space:nowrap; }
+  .pwho { font-weight:650; } .pwhat { color:var(--ink-sub); } .pamt { font-weight:700; font-variant-numeric:tabular-nums; text-align:right; white-space:nowrap; }
   .tip { position:fixed; pointer-events:none; max-width:420px; padding:11px 13px; border-radius:14px; font-size:12.5px; line-height:1.45;
     background:rgba(29,29,31,.94); color:#F5F5F7; box-shadow:0 14px 34px -12px rgba(0,0,0,.55); opacity:0; transition:opacity .12s; z-index:9; }
   .tip .k { color:#A1A1A6; } .tip .todo { color:#7CC0FF; }
+
+  /* dark mode: surfaces and tinted chips (everything else follows the variables above) */
+  :root[data-theme="dark"] .card { background:linear-gradient(145deg,rgba(44,44,46,.80),rgba(28,28,30,.62)); border:1px solid rgba(255,255,255,.09);
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.06),0 16px 44px -18px rgba(0,0,0,.65); }
+  :root[data-theme="dark"] .chip { background:rgba(118,118,128,.24); }
+  :root[data-theme="dark"] .chip.red { background:rgba(255,69,58,.20); color:#FF6961; }
+  :root[data-theme="dark"] .chip.accent { background:rgba(10,132,255,.20); color:#64B5FF; }
+  :root[data-theme="dark"] .chip.green { background:rgba(48,209,88,.18); color:#30D158; }
+  :root[data-theme="dark"] .chip.orange { background:rgba(255,159,10,.20); color:#FFB340; }
+  :root[data-theme="dark"] .chip.purple { background:rgba(191,90,242,.20); color:#DA8FFF; }
+  :root[data-theme="dark"] .tip { background:rgba(44,44,46,.97); box-shadow:0 14px 34px -12px rgba(0,0,0,.8), inset 0 0 0 1px rgba(255,255,255,.10); }
 
   /* first view only: a quiet entrance (the SVG charts animate in script) */
   @keyframes vIn { from { opacity:0; transform:translateY(8px); } }
@@ -63,8 +103,11 @@
 <body><div class="card" id="card"></div><div id="tip" class="tip"></div>
 <script>
 const D = __DATA__;
-const T = { green:["#1E7B34","#34C759"], red:["#C4000F","#FF3B30"], orange:["#B53D00","#FF9500"], gray:["#5C5C61","#A1A1A6"],
-  accent:["#0060C7","#0071E3"], amber:["#8A5300","#FFCC00"], purple:["#7A3A9F","#AF52DE"] };
+const tv = k => [`var(--tt-${k})`, `var(--tm-${k})`];   // [text colour, mark colour] for a tone, both theme-aware
+const T = { green:tv("green"), red:tv("red"), orange:tv("orange"), gray:tv("gray"), accent:tv("accent"), amber:tv("amber"), purple:tv("purple") };
+// colours that arrive as light-mode hex from Python (legends), mapped to their theme-aware variable
+const HEX = { "#0071E3":"var(--tm-accent)", "#34C759":"var(--tm-green)", "#FF3B30":"var(--tm-red)", "#8E8E93":"var(--tm-pay)", "#FF9500":"var(--tm-orange)" };
+const V = c => HEX[String(c).toUpperCase()] || c;
 const L = v => "₹" + (Math.round(v / 1e3 + 1e-9) / 100).toFixed(2) + " L";
 const R = v => "₹" + Math.round(v).toLocaleString("en-IN");
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -86,30 +129,43 @@ function wipe(svg, g, i, x0, x1, d0 = 150) {   // reveal one row left to right
   r.transition().delay(d0 + i * 70).duration(850).ease(d3.easeCubicOut).attr("width", x1 - x0 + 60).on("end", () => g.attr("clip-path", null));
 }
 function fade(sel, delay, dur = 500) { if (A) sel.attr("opacity", 0).transition().delay(delay).duration(dur).attr("opacity", 1); return sel; }
-const legend = (pairs, sq) => `<div class="legend ${sq ? "sq" : ""}">` + pairs.map(([c, t]) => `<span style="--c:${c}">${t}</span>`).join("") + "</div>";
+const legend = (pairs, sq) => `<div class="legend ${sq ? "sq" : ""}">` + pairs.map(([c, t]) => `<span style="--c:${V(c)}">${t}</span>`).join("") + "</div>";
 
 // ------------------------------------------------------------------ bank credits
-const C = { green:["#1E7B34","#34C759"], mint:["#1E7B34","#A8E2B6"], red:["#C4000F","#FF3B30"], orange:["#B53D00","#FF9500"], gray:["#5C5C61","#D1D1D6"] };
+const C = { green:tv("green"), mint:["var(--mint-ink)","var(--mint)"], red:tv("red"), orange:tv("orange"), gray:["var(--cgray-ink)","var(--cgray)"] };
+// which lines are open survives a redraw (a resize, or the page sending new data)
+const OPEN_KEY = "sv-credits-open";
+const openRefs = () => { try { return new Set(JSON.parse(sessionStorage.getItem(OPEN_KEY) || "[]")); } catch (e) { return new Set(); } };
+const saveOpen = () => { try { sessionStorage.setItem(OPEN_KEY, JSON.stringify([...card.querySelectorAll(".item.open")].map(i => i.dataset.ref))); } catch (e) {} };
 function credits() {
   const tips = [], t = h => (tips.push(h), `data-t="${tips.length - 1}"`);
-  const mix = D.groups.map(g => `<div style="flex:${g.amount} 1 0; background:${C[g.tone][1]}; color:${g.tone === "mint" || g.tone === "gray" ? C[g.tone][0] : "#fff"}" ` +
+  const mix = D.groups.map(g => `<div style="flex:${g.amount} 1 0; background:${C[g.tone][1]}; color:${g.tone === "mint" || g.tone === "gray" ? C[g.tone][0] : g.tone === "green" ? "var(--on-green)" : "#fff"}" ` +
     t(`<b>${esc(g.label)}</b><br>${g.n} credit${g.n > 1 ? "s" : ""} · ${R(g.amount)}`) + `>${g.amount / D.total > .09 ? L(g.amount) : ""}</div>`).join("");
   const keys = D.groups.map(g => `<span style="--c:${C[g.tone][1]}"><b>${g.n}</b> ${esc(g.label).toLowerCase()}</span>`).join("");
-  const rows = D.issues.map((x, k) => `<div class="row" style="--c:${C[x.tone][1]};--i:${k}" ` +
-    t(`<b>${R(x.amount)} · ${esc(x.who)}</b><br><span class="k">${esc(x.date)} · ${esc(x.bank)} · ${esc(x.ref)}${x.invoices ? " → " + esc(x.invoices) : ""}</span><br>${esc(x.full)}<br><span class="todo">What to do: ${esc(x.todo)}</span>`) +
-    `><span class="a">${R(x.amount)}</span><span class="n">${esc(x.who)}</span><span class="i">${esc(x.issue)}</span></div>`).join("");
+  const rows = D.issues.map((x, k) => `<div class="item" data-ref="${esc(x.ref)}" style="--c:${C[x.tone][1]};--i:${k}">` +
+    `<div class="row" role="button" tabindex="0" aria-expanded="false"><span class="a">${R(x.amount)}</span><span class="n">${esc(x.who)}</span>` +
+    `<span class="i">${esc(x.issue)}</span><span class="end"><span class="chev">›</span></span></div>` +
+    `<div class="det"><div class="k">${esc(x.date)} · ${esc(x.bank)} · ${esc(x.ref)}${x.invoices ? " → " + esc(x.invoices) : ""}</div>` +
+    `<div>${esc(x.full)}</div><div class="todo2"><b>What to do:</b> ${esc(x.todo)}</div></div></div>`).join("");
   const clean = D.clean.map(c => `<span class="chip green">${esc(c.name)} <span class="w">· ${L(c.total)}</span></span>`).join("");
-  card.innerHTML = head(`Where November's ${L(D.total)} stands`, `${D.n} credits across both banks · hover any line for the full reason and what to do`, "") +
+  card.innerHTML = head(`Where November's ${L(D.total)} stands`, `${D.n} credits across both banks · click a line for the full reason and what to do`, "") +
     `<div class="mix">${mix}</div><div class="keys">${keys}</div>` +
     (D.issues.length ? `<div class="sec">${D.issues.length} to look at <span>· everything else is sorted</span></div><div class="rows">${rows}</div>` : "") +
     (D.clean.length ? `<div class="sec">Paid cleanly <span>· matched and ready to post</span></div><div class="chips" style="margin-top:4px">${clean}</div>` : "");
   card.querySelectorAll("[data-t]").forEach(el => { el.addEventListener("mousemove", e => show(e, tips[+el.dataset.t])); el.addEventListener("mouseleave", hide); });
+  const was = openRefs();
+  card.querySelectorAll(".item").forEach(it => { const r = it.querySelector(".row");
+    const set = on => { it.classList.toggle("open", on); r.setAttribute("aria-expanded", on); };
+    if (was.has(it.dataset.ref)) set(true);
+    const toggle = () => { set(!it.classList.contains("open")); saveOpen(); fit(); };
+    r.addEventListener("click", toggle);
+    r.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggle(); } }); });
 }
 
 // ------------------------------------------------------------------ data problems, simple list
 function problemlist() {
-  const TT = { red: ["#C4000F", "rgba(255,59,48,.12)"], orange: ["#B53D00", "rgba(255,149,0,.15)"],
-    amber: ["#8A5300", "rgba(255,204,0,.25)"], accent: ["#0060C7", "rgba(0,122,255,.12)"] };
+  const tp = k => [`var(--tt-${k})`, `var(--pt-${k})`];
+  const TT = { red: tp("red"), orange: tp("orange"), amber: tp("amber"), accent: tp("accent") };
   const tips = [], t = h => (tips.push(h), `data-t="${tips.length - 1}"`);
   const rows = D.rows.map((r, k) => { const [fg, bg] = TT[r.tone];
     return `<div class="prow" style="--i:${k}" ${t(`<b>${esc(r.who || r.tag)}</b><br>${esc(r.what)}` + (r.detail ? `<br><span class="k">${esc(r.detail)}</span>` : "") +
@@ -126,27 +182,27 @@ function problemlist() {
 function owed() {
   const B = [["Not due", "#7AB8FF"], ["1-30 days overdue", "#FFCC00"], ["31-60 days overdue", "#FF9500"], ["61-90 days overdue", "#FF6B3D"], ["90+ days overdue", "#FF3B30"]];
   card.innerHTML = head("Who owes us, and how late", "One bar per customer · length = what they owe · colour = how overdue · grey to the left = money we hold for them",
-    legend(B.map(([k, c]) => [c, k.replace(" overdue", " late")]).concat([["#C7C7CC", "held for them"]]), true)) + `<svg id="s"></svg>`;
+    legend(B.map(([k, c]) => [c, k.replace(" overdue", " late")]).concat([["var(--held)", "held for them"]]), true)) + `<svg id="s"></svg>`;
   const w = W(), rowH = 40, left = 210, right = 300, top = 8, H = top + rowH * D.rows.length + 26;
   const svg = d3.select("#s").attr("width", w).attr("height", H);
   const minX = -d3.max(D.rows, r => r.held) || 0, maxX = d3.max(D.rows, r => r.owed);
   const x = d3.scaleLinear().domain([Math.min(0, minX * 1.05), maxX]).range([left, w - right]);
-  svg.append("line").attr("x1", x(0)).attr("x2", x(0)).attr("y1", top - 4).attr("y2", H - 22).attr("stroke", "rgba(0,0,0,.14)");
+  svg.append("line").attr("x1", x(0)).attr("x2", x(0)).attr("y1", top - 4).attr("y2", H - 22).style("stroke", "var(--zero)");
   D.rows.forEach((r, i) => {
     const y = top + i * rowH, cy = y + rowH / 2, g = svg.append("g").attr("class", "hit")
       .on("mousemove", e => show(e, `<b>${esc(r.name)}</b> · owes ${R(r.owed)}` + (r.held ? ` · we hold ${R(r.held)} for them` : "") +
         `<br>` + r.invoices.map(v => `<span class="k">${esc(v.no)}</span> ${R(v.bal)} · ${esc(v.bucket)}`).join("<br>") + `<br><b>${esc(r.rec)}</b>`)).on("mouseleave", hide);
-    if (i % 2 === 0) g.append("rect").attr("x", 0).attr("y", y + 2).attr("width", w).attr("height", rowH - 4).attr("rx", 12).attr("fill", "rgba(118,118,128,.045)");
+    if (i % 2 === 0) g.append("rect").attr("x", 0).attr("y", y + 2).attr("width", w).attr("height", rowH - 4).attr("rx", 12).style("fill", "var(--stripe)");
     g.append("text").attr("x", 10).attr("y", cy + 4.5).attr("font-size", 13).attr("font-weight", 650).text(r.name);
     let x0 = 0;
     B.forEach(([k, c]) => { const v = r.segs[k]; if (!v) return;
-      g.append("rect").attr("x", x(x0)).attr("y", cy - 11).attr("width", Math.max(2, x(x0 + v) - x(x0))).attr("height", 22).attr("rx", 6).attr("fill", c);
+      g.append("rect").attr("x", x(x0)).attr("y", cy - 11).attr("width", Math.max(2, x(x0 + v) - x(x0))).attr("height", 22).attr("rx", 6).style("fill", c);
       x0 += v; });
-    if (r.held) g.append("rect").attr("x", x(-r.held)).attr("y", cy - 11).attr("width", x(0) - x(-r.held)).attr("height", 22).attr("rx", 6).attr("fill", "#C7C7CC");
-    g.append("text").attr("x", x(r.owed) + 10).attr("y", cy + 4.5).attr("font-size", 12.5).attr("font-weight", 650).attr("fill", "#1D1D1F").text(L(r.owed));
+    if (r.held) g.append("rect").attr("x", x(-r.held)).attr("y", cy - 11).attr("width", x(0) - x(-r.held)).attr("height", 22).attr("rx", 6).style("fill", "var(--held)");
+    g.append("text").attr("x", x(r.owed) + 10).attr("y", cy + 4.5).attr("font-size", 12.5).attr("font-weight", 650).style("fill", "var(--ink)").text(L(r.owed));
     const t = T[r.tone] || T.gray, bw = r.rec.length * 6.6 + 22;
-    g.append("rect").attr("x", w - bw - 6).attr("y", cy - 12).attr("width", bw).attr("height", 24).attr("rx", 12).attr("fill", t[1]).attr("fill-opacity", .16);
-    g.append("text").attr("x", w - bw / 2 - 6).attr("y", cy + 4).attr("text-anchor", "middle").attr("font-size", 11.5).attr("font-weight", 700).attr("fill", t[0]).text(r.rec);
+    g.append("rect").attr("x", w - bw - 6).attr("y", cy - 12).attr("width", bw).attr("height", 24).attr("rx", 12).style("fill", t[1]).attr("fill-opacity", .16);
+    g.append("text").attr("x", w - bw / 2 - 6).attr("y", cy + 4).attr("text-anchor", "middle").attr("font-size", 11.5).attr("font-weight", 700).style("fill", t[0]).text(r.rec);
     wipe(svg, g, i, 0, w);
   });
   fade(svg.append("g").attr("class", "axis").attr("transform", `translate(0,${H - 22})`), 200 + D.rows.length * 70)
@@ -168,29 +224,29 @@ function risk() {
   const xb = d3.scaleLinear().domain([0, d3.max(P, p => p.overdue)]).range([bx0, bx0 + bW - 96]);
   const svg = d3.select("#s").attr("width", w).attr("height", H);
   // column headers: bold, plain words, with units
-  const hd = (x0, txt, anchor) => svg.append("text").attr("x", x0).attr("y", 18).attr("text-anchor", anchor || "start").attr("font-size", 13).attr("font-weight", 700).attr("fill", "#1D1D1F").text(txt);
+  const hd = (x0, txt, anchor) => svg.append("text").attr("x", x0).attr("y", 18).attr("text-anchor", anchor || "start").attr("font-size", 13).attr("font-weight", 700).style("fill", "var(--ink)").text(txt);
   hd(12, "Customer"); hd(ax0, "Days late (oldest unpaid invoice)"); hd(bx0, "Overdue amount (₹)"); hd(w - chipW / 2, "What to do", "middle");
-  svg.append("line").attr("x1", 0).attr("x2", w).attr("y1", 28).attr("y2", 28).attr("stroke", "rgba(0,0,0,.08)");
+  svg.append("line").attr("x1", 0).attr("x2", w).attr("y1", 28).attr("y2", 28).style("stroke", "var(--hair2)");
   // the stop zone, once, behind every row
-  fade(svg.append("rect").attr("x", x(D.stop_days)).attr("y", top - 4).attr("width", x(maxD) - x(D.stop_days)).attr("height", rowH * P.length).attr("rx", 10).attr("fill", "rgba(255,59,48,.07)"), 120, 700);
-  fade(svg.append("line"), 120, 700).attr("x1", x(D.stop_days)).attr("x2", x(D.stop_days)).attr("y1", top - 6).attr("y2", top + rowH * P.length - 4).attr("stroke", "#FF3B30").attr("stroke-width", 1.6).attr("stroke-dasharray", "5 4");
+  fade(svg.append("rect").attr("x", x(D.stop_days)).attr("y", top - 4).attr("width", x(maxD) - x(D.stop_days)).attr("height", rowH * P.length).attr("rx", 10).style("fill", "var(--stopzone)"), 120, 700);
+  fade(svg.append("line"), 120, 700).attr("x1", x(D.stop_days)).attr("x2", x(D.stop_days)).attr("y1", top - 6).attr("y2", top + rowH * P.length - 4).style("stroke", "var(--tm-red)").attr("stroke-width", 1.6).attr("stroke-dasharray", "5 4");
   P.forEach((p, i) => { const t = T[p.tone] || T.gray, cy = top + i * rowH + rowH / 2 - 4;
     const g = svg.append("g").attr("class", "hit").on("mousemove", e => show(e, `<b>${esc(p.name)}</b> · ${esc(p.rec)}<br>${R(p.overdue)} overdue · oldest invoice ${p.dpd} days late<br><span class="k">owes ${R(p.owed)} in total</span><br>${esc(p.why)}`)).on("mouseleave", hide);
-    g.append("rect").attr("x", 0).attr("y", cy - rowH / 2 + 3).attr("width", w).attr("height", rowH - 6).attr("rx", 12).attr("fill", i % 2 ? "transparent" : "rgba(118,118,128,.04)");
+    g.append("rect").attr("x", 0).attr("y", cy - rowH / 2 + 3).attr("width", w).attr("height", rowH - 6).attr("rx", 12).style("fill", i % 2 ? "transparent" : "var(--stripe2)");
     g.append("text").attr("x", 12).attr("y", p.held ? cy - 2 : cy + 5).attr("font-size", 13.5).attr("font-weight", 700).text(p.name);
-    if (p.held) g.append("text").attr("x", 12).attr("y", cy + 14).attr("font-size", 11.5).attr("fill", "#86868B").text(p.sub);
-    g.append("rect").attr("x", ax0).attr("y", cy - bh / 2).attr("width", x(maxD) - ax0).attr("height", bh).attr("rx", bh / 2).attr("fill", "rgba(118,118,128,.09)");
-    g.append("rect").attr("x", ax0).attr("y", cy - bh / 2).attr("width", Math.max(bh, x(p.dpd) - ax0)).attr("height", bh).attr("rx", bh / 2).attr("fill", t[1]).attr("fill-opacity", .9);
-    g.append("text").attr("x", x(maxD) + 10).attr("y", cy + 4.5).attr("font-size", 13).attr("font-weight", 700).attr("fill", t[0]).text(`${p.dpd} days`);
-    g.append("rect").attr("x", bx0).attr("y", cy - bh / 2).attr("width", Math.max(4, xb(p.overdue) - bx0)).attr("height", bh).attr("rx", 6).attr("fill", t[1]).attr("fill-opacity", .45);
+    if (p.held) g.append("text").attr("x", 12).attr("y", cy + 14).attr("font-size", 11.5).style("fill", "var(--ink3)").text(p.sub);
+    g.append("rect").attr("x", ax0).attr("y", cy - bh / 2).attr("width", x(maxD) - ax0).attr("height", bh).attr("rx", bh / 2).style("fill", "var(--track)");
+    g.append("rect").attr("x", ax0).attr("y", cy - bh / 2).attr("width", Math.max(bh, x(p.dpd) - ax0)).attr("height", bh).attr("rx", bh / 2).style("fill", t[1]).attr("fill-opacity", .9);
+    g.append("text").attr("x", x(maxD) + 10).attr("y", cy + 4.5).attr("font-size", 13).attr("font-weight", 700).style("fill", t[0]).text(`${p.dpd} days`);
+    g.append("rect").attr("x", bx0).attr("y", cy - bh / 2).attr("width", Math.max(4, xb(p.overdue) - bx0)).attr("height", bh).attr("rx", 6).style("fill", t[1]).attr("fill-opacity", .45);
     g.append("text").attr("x", xb(p.overdue) + 9).attr("y", cy + 4.5).attr("font-size", 13).attr("font-weight", 700).text(R(p.overdue));
-    g.append("rect").attr("x", w - chipW).attr("y", cy - 12).attr("width", chipW).attr("height", 24).attr("rx", 12).attr("fill", t[1]).attr("fill-opacity", .16);
-    g.append("text").attr("x", w - chipW / 2).attr("y", cy + 4).attr("text-anchor", "middle").attr("font-size", 12).attr("font-weight", 700).attr("fill", t[0]).text(p.rec);
+    g.append("rect").attr("x", w - chipW).attr("y", cy - 12).attr("width", chipW).attr("height", 24).attr("rx", 12).style("fill", t[1]).attr("fill-opacity", .16);
+    g.append("text").attr("x", w - chipW / 2).attr("y", cy + 4).attr("text-anchor", "middle").attr("font-size", 12).attr("font-weight", 700).style("fill", t[0]).text(p.rec);
     wipe(svg, g, i, 0, w, 250); });
   const ax = top + rowH * P.length;
   svg.append("g").attr("class", "axis").attr("transform", `translate(0,${ax})`)
     .call(d3.axisBottom(x).tickValues(d3.range(0, maxD + 1, 15)).tickFormat(d => d + " days").tickSize(0).tickPadding(6)).select(".domain").remove();
-  svg.append("text").attr("x", x(D.stop_days)).attr("y", top - 12).attr("text-anchor", "middle").attr("font-size", 11.5).attr("font-weight", 700).attr("fill", "#C4000F").text(`stop line: ${D.stop_days} days`);
+  svg.append("text").attr("x", x(D.stop_days)).attr("y", top - 12).attr("text-anchor", "middle").attr("font-size", 11.5).attr("font-weight", 700).style("fill", "var(--tt-red)").text(`stop line: ${D.stop_days} days`);
   svg.attr("height", ax + 26);
   document.getElementById("c").innerHTML = `<span class="chip green"><b>No overdue invoices:</b></span>` + D.calm.map(c =>
     `<span class="chip ${c.tone === "purple" ? "purple" : ""}">${esc(c.name)} <span class="w">· owes ${R(c.owed)}${c.tone === "purple" ? " · not in the customer master, verify" : ""}</span></span>`).join("");
@@ -199,7 +255,7 @@ function risk() {
 // ------------------------------------------------------------------ payment-run waterfall
 function payrun() {
   card.innerHTML = head(D.title || "Does Northstar stay above the floor?", D.sub || "Start balance, then each payment in this run · dashed = only if it happens · red line = the ₹10 L floor",
-    legend(D.legend || [["#0071E3", "balance"], ["#8E8E93", "payment"], ["#FF3B30", "what-if payment"], ["#34C759", "money in"]], true)) + `<svg id="s"></svg><div class="chips" id="c"></div>`;
+    legend(D.legend || [["var(--tm-accent)", "balance"], ["var(--tm-pay)", "payment"], ["var(--tm-red)", "what-if payment"], ["var(--tm-green)", "money in"]], true)) + `<svg id="s"></svg><div class="chips" id="c"></div>`;
   const w = W(), H = D.title ? 330 : 380, m = { l: 92, r: 16, t: 26, b: D.title ? 66 : 92 };
   const svg = d3.select("#s").attr("width", w).attr("height", H);
   let level = 0; const bars = [];
@@ -214,27 +270,27 @@ function payrun() {
   svg.append("g").attr("class", "axis").attr("transform", `translate(${m.l},0)`).call(d3.axisLeft(y).ticks(6).tickFormat(v => "₹" + (v / 1e5).toFixed(0) + "L").tickSizeOuter(0));
   bars.forEach((b, i) => {
     const isTot = b.kind.startsWith("total"), dashed = b.kind.endsWith("-if") || b.kind === "what-if";
-    const col = isTot ? (b.value < D.floor ? "#FF3B30" : "#0071E3") : b.kind.startsWith("up") ? "#34C759" : b.kind === "what-if" ? "#FF3B30" : "#8E8E93";
+    const col = isTot ? (b.value < D.floor ? "var(--tm-red)" : "var(--tm-accent)") : b.kind.startsWith("up") ? "var(--tm-green)" : b.kind === "what-if" ? "var(--tm-red)" : "var(--tm-pay)";
     const top = y(Math.max(b.y0, b.y1)), bot = y(Math.max(lo, Math.min(b.y0, b.y1)));
     const g = svg.append("g").attr("class", "hit").on("mousemove", e => show(e, `<b>${esc(b.label)}</b><br>${isTot ? "balance " + R(b.value) : (b.kind.startsWith("up") ? "+" : "−") + R(b.value)}${b.note ? `<br><span class="k">${esc(b.note)}</span>` : ""}`)).on("mouseleave", hide);
     const bar = g.append("rect").attr("x", x(i)).attr("y", top).attr("width", x.bandwidth()).attr("height", Math.max(2, bot - top)).attr("rx", 7)
-      .attr("fill", col).attr("fill-opacity", dashed ? .18 : (isTot ? .9 : .75)).attr("stroke", dashed ? col : "none").attr("stroke-width", 1.6)
+      .style("fill", col).attr("fill-opacity", dashed ? .18 : (isTot ? .9 : .75)).style("stroke", dashed ? col : "none").attr("stroke-width", 1.6)
       .attr("stroke-dasharray", dashed ? "5 4" : null);
     if (A) bar.attr("y", bot).attr("height", 0).transition().delay(200 + i * 110).duration(650).ease(d3.easeCubicOut)
       .attr("y", top).attr("height", Math.max(2, bot - top));
     fade(g.append("text"), 480 + i * 110, 400).attr("class", "halo").attr("x", x(i) + x.bandwidth() / 2).attr("y", top - 7).attr("text-anchor", "middle").attr("font-size", 11.5).attr("font-weight", 700)
-      .attr("fill", isTot ? col : "#1D1D1F").text(isTot ? L(b.value) : (b.kind.startsWith("up") ? "+" : "−") + L(b.value));
-    const lab = g.append("text").attr("x", x(i) + x.bandwidth() / 2).attr("y", H - m.b + 18).attr("text-anchor", "middle").attr("font-size", 11).attr("fill", "#3A3A3C");
+      .style("fill", isTot ? col : "var(--ink)").text(isTot ? L(b.value) : (b.kind.startsWith("up") ? "+" : "−") + L(b.value));
+    const lab = g.append("text").attr("x", x(i) + x.bandwidth() / 2).attr("y", H - m.b + 18).attr("text-anchor", "middle").attr("font-size", 11).style("fill", "var(--ink-sub)");
     const words = b.label.split(" "); let line = "", ln = 0;
     words.forEach(wd => { if ((line + " " + wd).trim().length > 13) { lab.append("tspan").attr("x", x(i) + x.bandwidth() / 2).attr("dy", ln ? 13 : 0).text(line.trim()); line = wd; ln++; } else line += " " + wd; });
     lab.append("tspan").attr("x", x(i) + x.bandwidth() / 2).attr("dy", ln ? 13 : 0).text(line.trim());
-    if (b.note) lab.append("tspan").attr("x", x(i) + x.bandwidth() / 2).attr("dy", 13).attr("fill", "#86868B").text(b.note.length > 18 ? b.note.slice(0, 17) + "…" : b.note);
+    if (b.note) lab.append("tspan").attr("x", x(i) + x.bandwidth() / 2).attr("dy", 13).style("fill", "var(--ink3)").text(b.note.length > 18 ? b.note.slice(0, 17) + "…" : b.note);
     if (i < bars.length - 1 && !isTot) { const nb = bars[i + 1], lvl = b.kind.startsWith("up") ? b.y1 : b.y0;
-      fade(svg.append("line"), 560 + i * 110, 300).attr("x1", x(i) + x.bandwidth()).attr("x2", x(i + 1)).attr("y1", y(lvl)).attr("y2", y(lvl)).attr("stroke", "rgba(0,0,0,.2)").attr("stroke-dasharray", "2 3"); }
+      fade(svg.append("line"), 560 + i * 110, 300).attr("x1", x(i) + x.bandwidth()).attr("x2", x(i + 1)).attr("y1", y(lvl)).attr("y2", y(lvl)).style("stroke", "var(--conn)").attr("stroke-dasharray", "2 3"); }
   });
-  const fl = svg.append("line").attr("x1", m.l).attr("x2", w - m.r).attr("y1", y(D.floor)).attr("y2", y(D.floor)).attr("stroke", "#FF3B30").attr("stroke-width", 1.8);
+  const fl = svg.append("line").attr("x1", m.l).attr("x2", w - m.r).attr("y1", y(D.floor)).attr("y2", y(D.floor)).style("stroke", "var(--tm-red)").attr("stroke-width", 1.8);
   if (A) fl.attr("x2", m.l).transition().delay(150).duration(1100).ease(d3.easeCubicInOut).attr("x2", w - m.r);
-  fade(svg.append("text"), 300, 500).attr("x", m.l - 10).attr("y", y(D.floor) + 17).attr("text-anchor", "end").attr("font-size", 11.5).attr("font-weight", 750).attr("fill", "#C4000F").text("floor");
+  fade(svg.append("text"), 300, 500).attr("x", m.l - 10).attr("y", y(D.floor) + 17).attr("text-anchor", "end").attr("font-size", 11.5).attr("font-weight", 750).style("fill", "var(--tt-red)").text("floor");
   document.getElementById("c").innerHTML = (D.others.length ? `<span class="chip"><b>${esc(D.others_label || "Not in this run:")}</b></span>` : "") + D.others.map(o =>
     `<span class="chip ${o.tone}">${esc(o.label)} <span class="w">· ${esc(o.why.split(" (")[0])}</span></span>`).join("");
 }
@@ -242,20 +298,20 @@ function payrun() {
 // ------------------------------------------------------------------ DSO scenarios
 function dsobars() {
   card.innerHTML = head("DSO on 31 December, by option", "Each bar is one option · the red line is the 25-day target · hover for the cost",
-    legend([["#34C759", "meets 25"], ["#FF3B30", "misses"]])) + `<svg id="s"></svg>`;
+    legend([["var(--tm-green)", "meets 25"], ["var(--tm-red)", "misses"]])) + `<svg id="s"></svg>`;
   const cv = document.createElement("canvas").getContext("2d"); cv.font = "600 12.5px -apple-system, Inter, sans-serif";
   const w = W(), rowH = 36, left = Math.ceil(d3.max(D.rows, r => cv.measureText(r.label).width)) + 28, H = rowH * D.rows.length + 40;
   const svg = d3.select("#s").attr("width", w).attr("height", H);
   const x = d3.scaleLinear().domain([0, Math.max(50, d3.max(D.rows, r => r.dso) + 4)]).range([left, w - 150]);
-  fade(svg.append("line"), 120, 700).attr("x1", x(D.target)).attr("x2", x(D.target)).attr("y1", 6).attr("y2", H - 8).attr("stroke", "#C4000F").attr("stroke-width", 2).attr("stroke-dasharray", "5 4").attr("stroke-opacity", .7);
-  D.rows.forEach((r, i) => { const cy = 18 + i * rowH + rowH / 2, col = r.meets ? "#34C759" : "#FF3B30";
+  fade(svg.append("line"), 120, 700).attr("x1", x(D.target)).attr("x2", x(D.target)).attr("y1", 6).attr("y2", H - 8).style("stroke", "var(--tt-red)").attr("stroke-width", 2).attr("stroke-dasharray", "5 4").attr("stroke-opacity", .7);
+  D.rows.forEach((r, i) => { const cy = 18 + i * rowH + rowH / 2, col = r.meets ? "var(--tm-green)" : "var(--tm-red)";
     const g = svg.append("g").attr("class", "hit").on("mousemove", e => show(e, `<b>${esc(r.label)}</b><br>DSO ${r.dso} days · discount cost ${R(r.cost)}`)).on("mouseleave", hide);
     g.append("text").attr("x", left - 14).attr("y", cy + 4.5).attr("text-anchor", "end").attr("font-size", 12.5).attr("font-weight", 600).text(r.label);
-    g.append("rect").attr("x", x(0)).attr("y", cy - 11).attr("width", x(r.dso) - x(0)).attr("height", 22).attr("rx", 7).attr("fill", col).attr("fill-opacity", .78);
-    g.append("text").attr("class", "halo").attr("x", x(r.dso) + 8).attr("y", cy + 4.5).attr("font-size", 12.5).attr("font-weight", 700).attr("fill", r.meets ? "#1E7B34" : "#C4000F")
+    g.append("rect").attr("x", x(0)).attr("y", cy - 11).attr("width", x(r.dso) - x(0)).attr("height", 22).attr("rx", 7).style("fill", col).attr("fill-opacity", .78);
+    g.append("text").attr("class", "halo").attr("x", x(r.dso) + 8).attr("y", cy + 4.5).attr("font-size", 12.5).attr("font-weight", 700).style("fill", r.meets ? "var(--tt-green)" : "var(--tt-red)")
       .text(`${r.dso} days` + (r.cost ? ` · ${R(r.cost)}` : ""));
     wipe(svg, g, i, 0, w, 150); });
-  svg.append("text").attr("class", "halo").attr("x", x(D.target)).attr("y", 4).attr("text-anchor", "middle").attr("font-size", 11.5).attr("font-weight", 700).attr("fill", "#C4000F").text("target 25");
+  svg.append("text").attr("class", "halo").attr("x", x(D.target)).attr("y", 4).attr("text-anchor", "middle").attr("font-size", 11.5).attr("font-weight", 700).style("fill", "var(--tt-red)").text("target 25");
 }
 
 // draw only once the frame has a real width (charts in hidden tabs start at 0), and redraw on resize
@@ -267,7 +323,7 @@ const draw = () => { const w = card.clientWidth; if (w < 300 || Math.abs(w - las
 function fit() { try { const f = window.frameElement, h = Math.ceil(document.documentElement.getBoundingClientRect().height) + 2;
   if (!f || Math.abs(f.offsetHeight - h) <= 2) return;
   f.style.height = h + "px"; f.setAttribute("height", h);
-  const box = f.closest('[data-testid="stElementContainer"]'); if (box) box.style.height = h + "px"; } catch (e) {} }
+  const box = f.closest('[data-testid="stElementContainer"]'); if (box) { box.style.height = h + "px"; box.style.flex = "0 0 " + h + "px"; } } catch (e) {} }
 new ResizeObserver(draw).observe(card);
 draw();
 </script></body></html>
