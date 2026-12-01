@@ -108,7 +108,8 @@ def load_sales_register(f: RawFile, issues: list) -> pd.DataFrame:
         stated = amt(r.get("Invoice Total"))
         rows.append(dict(
             invoice_no=norm_invoice_no(r["Voucher No"]), date=to_date(r["Date"]), party_name=r["Party Name"],
-            gstin=r.get("Party GSTIN", ""), taxable=taxable, tax=cgst + sgst + igst, total_stated=stated,
+            gstin=r.get("Party GSTIN", ""), taxable=taxable, tax=cgst + sgst + igst, cgst=cgst, sgst=sgst, igst=igst,
+            total_stated=stated,
             total=round(taxable + cgst + sgst + igst, 2), source="Tally sales register", file=f.name, extraction="csv",
         ))
     out = pd.DataFrame(rows)

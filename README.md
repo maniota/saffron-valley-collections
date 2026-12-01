@@ -70,6 +70,7 @@ recon/
 auth.py                sign-in: PBKDF2 password hashes from Streamlit Secrets, fail closed
 mailer.py              sends one email through Resend (the only network write; admin only, test mode by default)
   recon/outreach.py    which email each open invoice is due (schedule) and the drafted text
+  recon/invoice_pdf.py one-page invoice summary PDF from the sales register (in memory, no extra library)
   pipeline.py          files -> all outputs
 data/inputs/           the folder as received on 1 Dec (fallback when Drive is unreachable)
 data/supplementary/    Northstar 28 to 30 Nov from Meera's email
@@ -97,8 +98,10 @@ Paste the printed lines into the app's Secrets (Streamlit Cloud: app menu > Sett
 
 The **Invoices & reminders** tab lists, for every open invoice, which email is due: the invoice 7 days before its
 due date, then reminders 1, 7, 14 and 30 days after it (`data/config/outreach_schedule.csv`). Nothing is sent on
-its own. The admin picks a customer, reads and edits the drafted email (all their open invoices, any branch-invoice
-PDF attached), ticks a confirmation and clicks Send. Reviewers can see everything but can't send.
+its own. The admin picks a customer, reads and edits the drafted email (all their open invoices, each with a PDF:
+the original if it's on file, otherwise a one-page summary built from the sales register), ticks a confirmation and
+clicks Send. In test mode the admin can choose which of their own addresses gets the test; a customer's address is
+refused. Reviewers can see everything but can't send.
 
 Settings go in the app's Secrets, never in this repo:
 

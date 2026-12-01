@@ -330,3 +330,25 @@ def test_only_the_admin_sends_and_only_to_resend():
     app = (root / "app.py").read_text()
     assert app.count("mailer.send(") == 1
     assert re.search(r'disabled=not \(ok and is_admin and confirm and send_to\)', app)
+
+
+def test_invoice_summary_pdf_uses_only_register_figures(o):
+    """A Tally invoice gets a one-page summary PDF with its own figures from the sales register and the ledger."""
+    from recon import invoice_pdf, outreach
+    pdf = invoice_pdf.summary(o, "INV-1029")
+    assert pdf.startswith(b"%PDF-1.4") and pdf.rstrip().endswith(b"%%EOF")
+    for s in (b"INV-1029", b"Shree Balaji Traders", b"Rs 50,000.00", b"Rs 1,250.00", b"Rs 52,500.00", b"Balance due"):
+        assert s in pdf
+    assert invoice_pdf.summary(o, "INV-9999") is None
+    from recon.pipeline import ROOT, local_files
+    atts = outreach.attachments_for(["INV-1029", "INV-1046"], local_files(ROOT / "data" / "inputs"), o)
+    assert [n for n, _ in atts] == ["INV-1029_summary.pdf", "INV-1046_summary.pdf"]
+
+
+def test_test_mode_never_sends_to_a_customer_address():
+    import mailer
+    cfg = dict(key="k", sender="Me <me@example.com>", test_mode=True, test_recipient="me@example.com")
+    assert mailer.recipient(cfg, "buyer@shop.in", "other@example.com", ["buyer@shop.in"]) == "other@example.com"
+    assert mailer.recipient(cfg, "buyer@shop.in", "Buyer@Shop.in") == ""
+    assert mailer.recipient(cfg, "", "x@shop.in", ["x@shop.in"]) == ""
+    assert mailer.recipient(dict(cfg, test_mode=False), "buyer@shop.in", "other@example.com") == "buyer@shop.in"

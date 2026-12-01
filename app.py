@@ -327,14 +327,24 @@ def page_outreach():
                        help="From the customer email addresses above. None are guessed.")
     subject = c2.text_input("Subject", e["subject"], key=f"mail_subj_{code}")
     body = st.text_area("Message", e["text"], height=320, key=f"mail_body_{code}")
-    atts = outreach.attachments_for(e["invoices"], files)
-    st.caption("Attached: " + (", ".join(n for n, _ in atts) if atts else "nothing (Tally invoices are listed in the message)"))
-    send_to = mailer.recipient(cfg, to) if ok else ""
+    atts = outreach.attachments_for(e["invoices"], files, o)
+    st.caption("Attached: " + (", ".join(n for n, _ in atts) if atts else "nothing") +
+               ". An invoice with no original PDF on file gets a one-page summary from the sales register.")
     is_admin = user == "admin"
+    known = [str(x) for x in contacts.fillna("").get("email", [])]
+    test_to = ""
+    if ok and cfg["test_mode"] and is_admin:
+        test_to = st.text_input("Send the test to", cfg["test_recipient"], key="mail_test_to",
+                                help="Test mode is on, so the customer never gets this. Use one of your own addresses.")
+    send_to = mailer.recipient(cfg, to, test_to, known) if ok else ""
     if not ok:
         st.info(why)
+    elif cfg["test_mode"] and not is_admin:
+        st.info("Test mode is on: emails go to a test inbox, not to customers.")
+    elif cfg["test_mode"] and not send_to:
+        st.warning("That's a customer's address. While test mode is on, send the test to one of your own.")
     elif cfg["test_mode"]:
-        st.info(f"Test mode is on: this email goes to {cfg['test_recipient']}, not to the customer.")
+        st.info(f"Test mode is on: this email goes to {send_to}, not to the customer.")
     if not is_admin:
         st.caption("Only the admin can send emails from this app.")
     sent = st.session_state.setdefault("sent_mail", [])

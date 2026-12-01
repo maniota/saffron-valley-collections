@@ -41,9 +41,14 @@ def ready(cfg: dict) -> tuple[bool, str]:
     return True, ""
 
 
-def recipient(cfg: dict, customer_email: str) -> str:
-    """Test mode always wins: the customer's address is never used while it's on."""
-    return cfg["test_recipient"] if cfg["test_mode"] else customer_email.strip()
+def recipient(cfg: dict, customer_email: str, test_to: str = "", customer_emails=()) -> str:
+    """Test mode always wins: the customer's address is never used while it's on. The admin may send the test to
+    another address of their own (test_to), but never to a customer's address; that returns ""."""
+    if not cfg["test_mode"]:
+        return customer_email.strip()
+    addr = (test_to or cfg["test_recipient"]).strip()
+    blocked = {e.strip().lower() for e in (*customer_emails, customer_email) if e and str(e).strip()}
+    return "" if addr.lower() in blocked else addr
 
 
 def send(cfg: dict, to: str, subject: str, text: str, html: str,

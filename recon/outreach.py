@@ -112,11 +112,18 @@ def to_html(text: str) -> str:
         html.escape(text).replace("\n", "<br>") + "</div>"
 
 
-def attachments_for(invoices: list[str], files) -> list[tuple[str, bytes]]:
-    """The original PDF of any branch invoice in the email (Tally invoices are listed in the body)."""
-    out = []
+def attachments_for(invoices: list[str], files, o=None) -> list[tuple[str, bytes]]:
+    """One PDF per invoice in the email: the original if it's on file (branch invoices), otherwise a one-page
+    summary built from the sales register (recon/invoice_pdf.py)."""
+    from . import invoice_pdf
+    out, have = [], set()
     for f in files:
         m = re.search(r"([A-Z]{2,4}-\d{3,5})", f.name.upper())
-        if m and m.group(1) in invoices and f.name.lower().endswith(".pdf"):
+        if m and m.group(1) in invoices and f.name.lower().endswith(".pdf") and m.group(1) not in have:
             out.append((f.name, f.data))
+            have.add(m.group(1))
+    if o is not None:
+        for inv in invoices:
+            if inv not in have and (pdf := invoice_pdf.summary(o, inv)):
+                out.append((f"{inv}_summary.pdf", pdf))
     return out

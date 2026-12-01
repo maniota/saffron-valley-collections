@@ -190,6 +190,8 @@ Releasing Rs 6,64,700 leaves Northstar at **Rs 11.96 L**, above the Rs 10 L floo
 - The **Invoices & reminders** tab works out which email each open invoice is due: the invoice 7 days before the due date, then reminders 1, 7, 14 and 30 days after (the 30-day step is the stop-supply line). The schedule is a CSV, so Finance can change it.
 - **A person sends every email.** Only the admin can send, one previewed email at a time, after ticking "I've read this email". Nothing is sent on a timer. Emails move no money and touch no ledger.
 - **Test mode is on by default:** every email goes to the admin's own inbox, marked with the customer it was meant for. The customer masters have no email addresses, and the dummy domains may belong to real companies, so nothing goes to a customer until real addresses are added and test mode is switched off.
+- **Each invoice goes as a PDF.** Branch invoices attach their original PDF. Tally invoices have no PDF in the files, so the app builds a one-page "Invoice summary" from the sales register and ledger only (taxable value, GST split, total, anything received, balance due). It says it is a summary; the tax invoice with line items stays in Tally. The seller name is the one printed on the company's own branch invoices. No address or bank details are added, because none are in the files.
+- In test mode the admin can send the test to another of their own addresses. The app refuses any address that belongs to a customer.
 - The sender address and API key live in the app's Secrets, not in the public repo.
 
 ## 4b. Known limits (found in code review, not fixed before the deadline)
