@@ -127,8 +127,6 @@ as_of = s["as_of"]
 
 # ---------------------------------------------------------------- header
 ui.hero("Saffron Valley Foods · Finance", "November collections & receivables",
-        "<b>Read-only.</b> This page never moves money and never posts to Tally. It shows what matched, what needs "
-        "a person and why, and proposes. Your team releases.",
         f"Data: {source_note} · Receivables as of {as_of:%d %b %Y} · Inputs, uploads and settings are in the sidebar")
 
 cust = m[m.status != "Not a customer receipt"]
@@ -178,13 +176,17 @@ with tabs[0]:
     view["Date"] = pd.to_datetime(view.date).dt.strftime("%d %b")
     view["reason"] = view.reason.map(cur)
     view["action"] = view.action.map(cur)
-    show = view[["Date", "bank", "ref", "narration", "Amount", "status", "customer", "invoices", "reason", "action"]]
-    show.columns = ["Date", "Bank", "Ref", "Narration", "Amount", "Status", "Customer", "Invoice(s)", "Why", "What to do"]
+    view["Bank"] = view.bank + " · " + view.ref
+    show = view[["Date", "Bank", "Amount", "status", "customer", "invoices", "reason", "action", "narration"]]
+    show.columns = ["Date", "Bank", "Amount", "Status", "Customer", "Invoice(s)", "Why", "What to do", "Bank narration"]
+    # Rows taller than 64px make Streamlit wrap text in every cell, so the row height is set to fit the longest
+    # text in full, and the columns are sized so the reason and the next step both fit on screen.
+    widths = {"Date": 72, "Bank": 108, "Amount": 98, "Status": 130, "Customer": 134, "Invoice(s)": 96,
+              "Why": 412, "What to do": 170, "Bank narration": 200}
+    rh = ui.wrap_row_height(show, {c: widths[c] for c in ["Bank", "Status", "Customer", "Why", "What to do", "Bank narration"]})
     st.dataframe(show.style.apply(ui.badge_styler(ui.STATUS_TONE), subset=["Status"]), hide_index=True, width="stretch",
-                 height=min(80 + 35 * len(show), 960),
-                 column_config={"Why": st.column_config.TextColumn(width="large"),
-                                "Narration": st.column_config.TextColumn(width="medium"),
-                                "What to do": st.column_config.TextColumn(width="medium")})
+                 row_height=rh, height=min(40 + rh * len(show), 1500),
+                 column_config={c: st.column_config.TextColumn(width=w) for c, w in widths.items()})
     st.caption("Auto-match rule: payer, invoice and amount all agree, or the difference is explained by a fixed rule "
                "(TDS u/s 194Q, an approved credit note, an early-payment discount inside its window). Everything else "
                "goes to a person. Suggested matches are applied provisionally and flagged.")

@@ -44,7 +44,7 @@ CSS = f"""
 }}
 header[data-testid="stHeader"] {{ background: rgba(245,245,247,.55); backdrop-filter: blur(20px) saturate(180%);
   -webkit-backdrop-filter: blur(20px) saturate(180%); }}
-.block-container {{ padding-top: 2.4rem; max-width: 1380px; }}
+.block-container {{ padding-top: 5rem; max-width: 1380px; }}
 h1, h2, h3, [data-testid="stHeading"] * {{ letter-spacing: -.022em; color: var(--ink); }}
 h3 {{ font-weight: 650 !important; font-size: 1.35rem !important; }}
 
@@ -70,17 +70,13 @@ h3 {{ font-weight: 650 !important; font-size: 1.35rem !important; }}
 
 /* ---------- hero ---------- */
 .eyebrow {{ font-size: 13px; font-weight: 600; color: var(--accent); letter-spacing: .01em; text-transform: none; }}
-.title {{ font-size: 40px; font-weight: 700; letter-spacing: -.03em; line-height: 1.08; margin: 4px 0 16px; color: var(--ink); }}
-.banner {{ display: flex; gap: 14px; align-items: flex-start; padding: 14px 18px; border-radius: 18px; margin-bottom: 18px; }}
-.banner .ic {{ flex: none; width: 30px; height: 30px; border-radius: 9px; display: grid; place-items: center;
-  background: linear-gradient(180deg, #2E8BFF, {ACCENT}); box-shadow: 0 4px 10px rgba(0,113,227,.35); }}
-.banner .t {{ font-size: 14px; line-height: 1.45; color: var(--ink); }}
-.banner .m {{ font-size: 12.5px; color: var(--ink2); margin-top: 3px; }}
+.title {{ font-size: 40px; font-weight: 700; letter-spacing: -.03em; line-height: 1.08; margin: 4px 0 8px; color: var(--ink); }}
+.meta {{ font-size: 13px; color: var(--ink2); margin-bottom: 20px; }}
 
 /* ---------- KPI cards: one grid, so every card in a row is the same size ---------- */
 .kpis {{ display: grid; gap: 14px; margin: 2px 0 26px; grid-auto-rows: 1fr; }}
 .kpi {{ display: flex; flex-direction: column; padding: 18px 20px 16px; min-height: 150px; }}
-.kpi .l {{ display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 500; color: var(--ink2); }}
+.kpi .l {{ display: flex; align-items: center; gap: 8px; font-size: 13.5px; font-weight: 700; color: var(--ink); }}
 .kpi .dot {{ width: 8px; height: 8px; border-radius: 50%; flex: none; }}
 .kpi .v {{ font-size: 31px; font-weight: 650; letter-spacing: -.028em; line-height: 1.1; margin-top: 10px;
   font-variant-numeric: tabular-nums; color: var(--ink); white-space: nowrap; }}
@@ -129,20 +125,32 @@ section[data-testid="stSidebar"] > div {{ background: transparent; }}
 </style>
 """
 
-LOCK = ('<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" '
-        'stroke-linecap="round" stroke-linejoin="round"><rect x="4.5" y="10.5" width="15" height="10" rx="2.5"/>'
-        '<path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/></svg>')
 
 
 def inject() -> None:
     st.markdown(CSS, unsafe_allow_html=True)
 
 
-def hero(eyebrow: str, title: str, text_html: str, meta_html: str) -> None:
-    st.markdown(
-        f"<div class='eyebrow'>{html.escape(eyebrow)}</div><div class='title'>{html.escape(title)}</div>"
-        f"<div class='glass banner'><div class='ic'>{LOCK}</div><div><div class='t'>{text_html}</div>"
-        f"<div class='m'>{meta_html}</div></div></div>", unsafe_allow_html=True)
+def hero(eyebrow: str, title: str, meta: str) -> None:
+    st.markdown(f"<div class='eyebrow'>{html.escape(eyebrow)}</div><div class='title'>{html.escape(title)}</div>"
+                f"<div class='meta'>{html.escape(meta)}</div>", unsafe_allow_html=True)
+
+
+def wrap_row_height(df, widths: dict, char_px: float = 6.9, line_px: int = 19) -> int:
+    """Row height (px) at which every cell in the given columns shows its whole text when wrapped."""
+    import math
+    lines = 1
+    for col, w in widths.items():
+        per_line = max(8, int((w - 18) / char_px))
+        for v in df[col].astype(str):
+            n, cur_len = 1, 0  # greedy word wrap, so long words push to the next line like the grid does
+            for word in v.split():
+                if cur_len and cur_len + 1 + len(word) > per_line:
+                    n, cur_len = n + 1, len(word)
+                else:
+                    cur_len += (1 if cur_len else 0) + len(word)
+            lines = max(lines, n)
+    return max(66, min(180, 26 + line_px * lines))  # a line of breathing room
 
 
 def cards(items: list[dict], columns: int | None = None) -> None:
