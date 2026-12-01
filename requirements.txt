@@ -4,4 +4,5 @@ pandas==3.1.2
 pdfplumber==0.11.11
 pytesseract==0.3.13
 anthropic==2.15.0
-# rebuilt 1 Dec 2026: restart so the hosted app loads the new ui.py, outreach.py and theme config
+gspread==6.2.1
+# rebuilt 1 Dec 2026: restart so the hosted app loads decision_log.py and the decisions list

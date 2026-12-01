@@ -187,7 +187,7 @@ After the Rs 38,210 electricity debit, releasing Rs 6,64,700 leaves Northstar at
 - Vidarbha's bounce charges (Rs 590) could be recovered by a debit note if policy allows.
 
 ## 4a. Emails to customers (added after the brief)
-- The **Invoices & reminders** tab works out which email each open invoice is due: the invoice 7 days before the due date, then reminders 1, 7, 14 and 30 days after (the 30-day step is the stop-supply line). The schedule is a CSV, so Finance can change it. It's shown as a calendar, one email per customer per day; invoices already past a step get one email today, at the latest step reached, not one per missed step.
+- The **Reminders** tab works out which email each open invoice is due: the invoice 7 days before the due date, then reminders 1, 7, 14 and 30 days after (the 30-day step is the stop-supply line). The schedule is a CSV, so Finance can change it. It's shown as a calendar, one email per customer per day; invoices already past a step get one email today, at the latest step reached, not one per missed step.
 - **A person sends every email.** Only the admin can send, one previewed email at a time, after ticking "I've read this email". Nothing is sent on a timer. Emails move no money and touch no ledger.
 - **Test mode is on by default:** every email goes to the admin's own inbox, marked with the customer it was meant for. The customer masters have no email addresses, and the dummy domains may belong to real companies, so nothing goes to a customer until real addresses are added and test mode is switched off.
 - **Each invoice goes as a PDF.** Branch invoices attach their original PDF. Tally invoices have no PDF in the files, so the app builds a one-page "Invoice summary" from the sales register and ledger only (taxable value, GST split, total, anything received, balance due). It says it is a summary; the tax invoice with line items stays in Tally. The seller name is the one printed on the company's own branch invoices. No address or bank details are added, because none are in the files.
@@ -214,3 +214,17 @@ After the Rs 38,210 electricity debit, releasing Rs 6,64,700 leaves Northstar at
 2. **Daily run and digest** of "needs a person", new overdue and stop-list changes, sent to Meera and AR. About half a day.
 3. **Confirmed-match memory**: when a person confirms "RAMESH K = Om Sai", save it as an alias so next month it matches automatically. That's how the share of matches needing a person goes down safely. An LLM could draft suggestions for the review queue, but a person confirms and nothing posts by itself.
 4. **Vendor master controls**: a bank change needs a logged call-back before payment, and Udyam category recorded per vendor.
+
+## Decisions on what the rules leave to a person
+
+- **Why:** the app can suggest, but a refund, a waiver or a confirmation is a person's call, and until it's recorded the
+  app kept treating the item as open: it kept chasing Patil for INV-1030 while holding ₹73,500 of their money, and a
+  refund leaving the bank wasn't linked to anything.
+- **How:** each credit left to a person gets a short list of choices, built from what the rules found, so nobody types
+  amounts. A decision records who, when and the evidence, and is applied like any other input: settled invoices stop
+  getting reminders, a waived difference becomes a credit note to raise, a refund goes into the payment run's cash
+  plan and is ticked off when the bank shows it leaving.
+- **Where:** a Google Sheet the team owns, append-only (a changed mind is a new row; *Reopen* undoes). This is the one
+  place the app writes, and only rows of text. It still never moves money or posts to Tally: the refund is a proposal
+  in the payment run, paid by a person through the bank.
+

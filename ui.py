@@ -142,7 +142,7 @@ h3 {{ font-weight: 650 !important; font-size: 1.35rem !important; }}
 .kpi.alert .v {{ color: var(--red-fg); }}
 
 /* ---------- tabs as a segmented control (Streamlit 1.6x uses React Aria tabs) ---------- */
-.stTabs [role="tablist"] {{ gap: 2px; padding: 4px; border-radius: 13px; width: fit-content; max-width: 100%;
+.stTabs [role="tablist"] {{ gap: 1px; padding: 4px; border-radius: 13px; width: fit-content; max-width: 100%;
   height: auto; background: var(--seg-bg); backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px);
   overflow-x: auto; }}
 .stTabs [role="tablist"]::after, .stTabs .react-aria-SelectionIndicator {{ display: none !important; }}
@@ -153,6 +153,11 @@ h3 {{ font-weight: 650 !important; font-size: 1.35rem !important; }}
 .stTabs [role="tab"][aria-selected="true"] {{ background: var(--seg-on); box-shadow: var(--seg-on-shadow); }}
 .stTabs [role="tab"][aria-selected="true"] p {{ font-weight: 600; }}
 .stTabs [role="tabpanel"] {{ padding-top: 18px; }}
+/* Files & settings and Downloads sit on the left, set apart from the working tabs by a hairline */
+.stTabs [role="tablist"] > [role="tab"] {{ position: relative; }}
+.stTabs [role="tablist"] > [role="tab"]:nth-of-type(3) {{ margin-left: 9px; }}
+.stTabs [role="tablist"] > [role="tab"]:nth-of-type(3)::before {{ content: ""; position: absolute; left: -6px; top: 9px; bottom: 9px;
+  width: 1px; background: var(--line2); pointer-events: none; }}
 
 /* multiselect chips: tinted, not solid */
 [data-baseweb="tag"] {{ background: var(--chip-bg) !important; border-radius: 8px !important; }}
@@ -206,6 +211,27 @@ div[class*="st-key-card_"] {{ position: relative; padding: 18px 20px 16px; borde
 .sv-file b {{ display: block; color: var(--ink); font-weight: 650; overflow-wrap: anywhere; }}
 .sv-file span {{ color: var(--ink2); }}
 
+/* ---------- decisions: a tick list of what the rules left to a person ---------- */
+.dl-head {{ display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; margin: 22px 0 2px; }}
+.dl-count {{ font-size: 12.5px; color: var(--ink2); text-align: right; min-width: 150px; white-space: nowrap; }}
+.dl-count b {{ color: var(--ink); font-size: 15px; }}
+.dl-count i {{ display: block; height: 5px; border-radius: 99px; background: var(--seg-bg); margin-top: 6px; position: relative;
+  overflow: hidden; }}
+.dl-count i::after {{ content: ""; position: absolute; inset: 0; width: calc(var(--p) * 100%); background: var(--green-fg);
+  border-radius: 99px; }}
+.dl-row {{ display: flex; gap: 12px; align-items: flex-start; padding: 12px 14px; border-radius: 14px; background: var(--panel-bg);
+  border: 1px solid var(--line); }}
+.dl-row .tick {{ flex: none; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font-size: 12px;
+  font-weight: 800; border: 1.5px solid var(--ink3); color: transparent; margin-top: 1px; transition: background .3s, border-color .3s; }}
+.dl-row.done .tick {{ background: var(--green-fg); border-color: var(--green-fg); color: #fff; }}
+.dl-row.wait .tick {{ border-color: var(--orange-fg); color: var(--orange-fg); }}
+.dl-row .t {{ font-size: 14px; font-weight: 650; color: var(--ink); }}
+.dl-row .rf {{ font-size: 12px; font-weight: 500; color: var(--ink3); margin-left: 6px; }}
+.dl-row .s {{ font-size: 12.5px; color: var(--ink2); margin-top: 3px; line-height: 1.45; }}
+.dl-row .s b {{ color: var(--ink); font-weight: 600; }}
+.dl-row .q {{ color: var(--orange-fg); font-weight: 600; }}
+.dl-row .e {{ color: var(--green-fg); }} .dl-row.wait .e {{ color: var(--orange-fg); }}
+
 /* ---------- account: theme, who is signed in and Sign out, together at the top right ---------- */
 .st-key-acct {{ padding-top: 2px; }}
 .sv-acct {{ display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: var(--ink2); white-space: nowrap; }}
@@ -239,7 +265,8 @@ div[class*="st-key-card_"] {{ position: relative; padding: 18px 20px 16px; borde
 # Numbers in stat cards count up from 0 the first time each comes into view (once per page load). It changes the
 # digits in place and stops if Streamlit updates the number meanwhile, so a card never shows a stale or zero value.
 COUNT_UP_JS = r"""(function () {
-  if (window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  if (window.__svCountOn || (window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches)) return;
+  window.__svCountOn = 1;
   const ease = t => 1 - Math.pow(1 - t, 3);
   const fmt = (v, dec, grp) => grp ? v.toLocaleString("en-IN", { minimumFractionDigits: dec, maximumFractionDigits: dec }) : v.toFixed(dec);
   function start(el) {
@@ -301,7 +328,7 @@ THEME_JS = r"""(function () {
   const lum = c => { const m = (c || "").match(/[\d.]+/g); return m && m.length >= 3 ? (0.2126 * m[0] + 0.7152 * m[1] + 0.0722 * m[2]) / 255 : 1; };
   const sync = () => { const bg = getComputedStyle(document.body).backgroundColor;
     if (bg && !/^rgba\(0, 0, 0, 0\)$/.test(bg)) put(lum(bg) < 0.5 ? "dark" : "light"); };
-  setInterval(sync, 300); sync();
+  clearInterval(window.__svThemeSync); window.__svThemeSync = setInterval(sync, 300); sync();
   function themes() {  // Streamlit's theme context, found once in the React tree
     const el = document.getElementById("root"), k = el && Object.keys(el).find(x => x.startsWith("__reactContainer$"));
     const stack = k ? [el[k]] : []; let n = 0;
@@ -325,7 +352,8 @@ THEME_JS = r"""(function () {
 # scrollers (tables, the sidebar's editors, open menus) keep their own native scrolling, and so does anyone who
 # asks their system for less motion. Visuals (same-origin iframes) hand their wheel to the page too.
 SMOOTH_JS = r"""(function () {
-  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  if (window.__svSmoothOn || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  window.__svSmoothOn = 1;
   const SEL = '[data-testid="stMain"], [data-testid="stSidebarContent"]', state = new WeakMap();
   function inner(node, stop, dy) {  // an element between the pointer and the page that can still scroll this way
     for (let n = node; n && n !== stop && n.nodeType === 1; n = n.parentElement) {
@@ -381,15 +409,18 @@ def remember_light_theme() -> None:
     dark flash on refresh if nothing is saved. A first visit is saved as "Light" the way Streamlit's own theme menu
     does; after that, whatever the person picks (Light or Dark) is kept. Also installs the page scripts, once."""
     import streamlit.components.v1 as components
+    import hashlib
     code = THEME_JS + "\n" + SMOOTH_JS + "\n" + COUNT_UP_JS
-    components.html("""<script type="text/plain" id="svm">""" + code + """</script>
+    ver = hashlib.sha1(code.encode()).hexdigest()[:10]  # a tab left open across an update picks up the new scripts
+    page = """<script type="text/plain" id="svm">__CODE__</script>
 <script>
 try { const w = window.parent, key = "stActiveTheme-" + w.location.pathname + "-v2";
       if (!w.localStorage.getItem(key)) w.localStorage.setItem(key, JSON.stringify("Light")); } catch (e) {}
 try { const w = window.parent, code = document.getElementById("svm").textContent;   // the scripts live in the page,
-      if (!w.__svMotion && code) { const s = w.document.createElement("script");    // once, so they survive reruns
-        s.textContent = code; w.document.head.appendChild(s); w.__svMotion = 1; } } catch (e) {}
-</script>""", height=0)
+      if (w.__svMotion !== "__VER__" && code) { const s = w.document.createElement("script");  // so they survive reruns
+        s.textContent = code; w.document.head.appendChild(s); w.__svMotion = "__VER__"; } } catch (e) {}
+</script>"""
+    components.html(page.replace("__VER__", ver).replace("__CODE__", code), height=0)
 
 
 # The iframe side of the theme contract: each visual mirrors the page's theme and hears when it changes.
@@ -430,7 +461,22 @@ button:focus-visible { outline: 2px solid #0A84FF; outline-offset: 1px; }
 <button id="d" title="Dark" aria-label="Dark mode"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M20.3 14.6A8.6 8.6 0 0 1 9.4 3.7a.6.6 0 0 0-.8-.7 9.6 9.6 0 1 0 12.4 12.4.6.6 0 0 0-.7-.8z"/></svg></button>
 </div>
 <script>""" + IFRAME_THEME_JS + """
-const pick = n => { try { window.parent.__svTheme(n); } catch (e) {} };
+function pick(n) {  // change Streamlit's own theme in place (the same thing its ⋮ menu does), no reload
+  const w = window.parent, d = w.document;
+  try {
+    const el = d.getElementById("root"), k = el && Object.keys(el).find(x => x.startsWith("__reactContainer$"));
+    const stack = k ? [el[k]] : []; let t = null, c = 0;
+    while (stack.length && c++ < 20000) { const f = stack.pop(); if (!f) continue; const p = f.memoizedProps;
+      if (p && p.theme && typeof p.theme.setTheme === "function" && Array.isArray(p.theme.availableThemes)) { t = p.theme; break; }
+      if (f.sibling) stack.push(f.sibling); if (f.child) stack.push(f.child); }
+    const want = t && (t.availableThemes.find(x => x.name === "Custom Theme " + n) || t.availableThemes.find(x => x.name === n));
+    if (!want) { const b = d.querySelector('[data-testid="stMainMenu"] button'); if (b) b.click(); return; }
+    const go = () => { t.setTheme(want); d.documentElement.setAttribute("data-sv-theme", n.toLowerCase()); };
+    if (d.startViewTransition && !w.matchMedia("(prefers-reduced-motion: reduce)").matches)
+      d.startViewTransition(() => new Promise(r => { go(); setTimeout(r, 90); }));
+    else go();
+  } catch (e) {}
+}
 document.getElementById("l").onclick = () => pick("Light");
 document.getElementById("d").onclick = () => pick("Dark");
 </script></body></html>""", width=76, height=34)

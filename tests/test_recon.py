@@ -338,6 +338,80 @@ def test_reminder_calendar(o):
                       ("2026-12-23", "Firm reminder"), ("2027-01-08", "Final notice")]
 
 
+def _decide(ref, code, files=None, **kw):
+    """compute() with one decision recorded, the way the app records it."""
+    import pandas as pd
+    from recon import decisions as dec
+    from recon.pipeline import compute, default_files
+    base = compute(files or default_files())
+    opt = next(x for x in base.choices[ref] if x["code"] == code)
+    row = dec.new_row(ref, opt, kw.get("by", "Meera Iyer (CFO)"), kw.get("evidence", "email of 2 Dec"), "admin")
+    log = pd.DataFrame([row] + kw.get("more", []), columns=dec.COLUMNS)
+    return base, compute(files or default_files(), overrides={"decisions": log}), row
+
+
+def test_patil_refund_decision_is_applied_and_followed_up():
+    """Meera applies Patil's duplicate Rs 73,500 to INV-1030 (Rs 28,350) and refunds Rs 45,150: INV-1030 is settled so
+    its reminders stop, the refund goes into the cash plan, and once the bank shows it leaving, it's marked paid."""
+    from datetime import date
+    from recon import outreach
+    from recon.loaders import RawFile
+    from recon.pipeline import default_files
+    before, after, _ = _decide("NSB-013", "apply_refund")
+    st_ = after.matches.set_index("ref").loc["NSB-013"]
+    assert st_.status == "Matched - difference explained" and "Decided by Meera Iyer (CFO)" in st_.reason
+    assert "INV-1030" not in set(outreach.plan(after, date(2026, 12, 2)).invoice)          # no more reminders
+    f = after.decisions[0]
+    assert f["refund"] == 45150 and not f["refund_paid"]
+    assert any("Refund to Patil" in i["description"] and i["amount"] == 45150 for i in after.cash["expected_items"])
+    assert round(before.cash["opening"] - after.cash["opening"]) == 0
+    held = after.customers.set_index("customer").loc["Patil & Sons", "unapplied_credit"]
+    assert held == 45150                                                                 # still owed back until paid
+    paid = RawFile("northstar_bank_02dec2026.csv", b"Txn Date,Description,Ref No,Value Date,Withdrawal Amt,Deposit Amt,"
+                   b"Closing Balance\n02/12/2026,NEFT DR-PATIL AND SONS-REFUND,NSB-D031,02/12/2026,45150.00,,1815600.55\n")
+    _, done, _ = _decide("NSB-013", "apply_refund", files=default_files() + [paid])
+    f = done.decisions[0]
+    assert f["refund_paid"] and f["refund_ref"] == "NSB-D031"
+    assert not any("Refund to Patil" in i["description"] for i in done.cash["expected_items"])
+    cs = done.customers.set_index("customer")
+    assert "Patil & Sons" not in cs.index or cs.loc["Patil & Sons", "unapplied_credit"] == 0   # nothing held any more
+
+
+def test_waive_closes_the_invoice_and_recover_keeps_chasing():
+    from datetime import date
+    from recon import outreach
+    _, waived, _ = _decide("NSB-003", "waive")
+    assert "INV-1018" not in set(outreach.plan(waived, date(2026, 12, 2)).invoice)
+    assert waived.matches.set_index("ref").loc["NSB-003", "adjustment"] == "Waived (credit note)"
+    _, chased, _ = _decide("NSB-003", "recover")
+    p = outreach.plan(chased, date(2026, 12, 2)).set_index("invoice")
+    assert p.loc["INV-1018", "amount"] == 1680
+    assert chased.matches.set_index("ref").loc["NSB-003", "status"] == "Matched - difference explained"
+
+
+def test_reopen_undoes_a_decision_and_an_unknown_ref_is_reported():
+    from recon import decisions as dec
+    reopen = dec.new_row("NSB-016", dict(code="reopen", label="Reopened", amount=0.0, invoice=""), "Meera", "", "admin")
+    ghost = dec.new_row("NSB-999", dict(code="other", label="x", amount=0.0, invoice=""), "Meera", "", "admin")
+    _, after, _ = _decide("NSB-016", "confirm", more=[reopen, ghost])
+    assert after.matches.set_index("ref").loc["NSB-016", "status"] == "Needs a person"
+    assert any(i["item"] == "NSB-999" for i in after.inputs.issues)
+
+
+def test_the_decisions_sheet_is_append_only_and_sheets_only():
+    """The only writes the app makes: one row added to the end of the decisions sheet, as plain text. The key is
+    scoped to Google Sheets, so it can't read or change the rest of Drive."""
+    import pathlib
+    import re
+    src = (pathlib.Path(__file__).resolve().parent.parent / "decision_log.py").read_text()
+    calls = set(re.findall(r"\.(append_row|update\w*|delete\w*|clear\w*|batch_\w+|insert_\w+|del_\w+)\(", src))
+    assert calls == {"append_row"}
+    assert src.count('value_input_option="RAW"') == src.count("append_row(")
+    assert 'SCOPES = ["https://www.googleapis.com/auth/spreadsheets"]' in src
+    import decision_log
+    assert not decision_log.ready(decision_log.config(type("S", (), {"secrets": {}})()))
+
+
 def test_mailer_test_mode_and_request(monkeypatch):
     """Test mode always sends to the test address; the request goes only to Resend, with the PDF attached."""
     import json

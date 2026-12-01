@@ -12,6 +12,7 @@ import pandas as pd
 import streamlit as st
 import streamlit.components.v1 as components
 
+from recon import decisions as dec
 from recon import dso_plan, exports, moneymap, outreach, tally, viz
 from recon.loaders import RawFile, role_for
 from recon.pipeline import ROOT, compute, local_files, read_config, read_settings
@@ -19,6 +20,7 @@ from recon.sources import drive_files
 from recon.text import inr
 import advisor
 import auth
+import decision_log
 import mailer
 import ui
 
@@ -170,9 +172,25 @@ for u in uploads or []:
 if first_load:
     ui.loading(loader, 1, "Matching bank credits to invoices",
                f"{len(files)} files · scanned invoices are read once, then remembered", first=not shown)
+# Decisions on the credits the rules left to a person: the team's Google Sheet when it's set up, else this session.
+dlog_cfg = decision_log.config(st)
+SS.setdefault("decisions_session", [])
+
+
+@st.cache_data(ttl=30, show_spinner=False)
+def read_decision_sheet(sheet_id: str) -> tuple[list[dict], str]:
+    return decision_log.read(decision_log.config(st))
+
+
+if decision_log.ready(dlog_cfg):
+    dlog_rows, dlog_error = read_decision_sheet(dlog_cfg["sheet_id"])
+else:
+    dlog_rows, dlog_error = SS.decisions_session, ""
+decisions_log = pd.DataFrame(dlog_rows, columns=dec.COLUMNS)
 overrides = {"credit_note_approvals.csv": cn_appr.dropna(how="all").fillna(""),
              "vendor_bank_verifications.csv": verifs.dropna(how="all").fillna(""),
-             "expected_outflows.csv": outflows.dropna(how="all").fillna("")}
+             "expected_outflows.csv": outflows.dropna(how="all").fillna(""),
+             "decisions": decisions_log}
 compute_error = ""
 try:
     o = compute(files, settings=s, overrides=overrides)
@@ -230,6 +248,42 @@ def overview_cards() -> None:
     ])
 
 
+def page_overview():
+    """The main page: the month in five numbers, then what needs doing and where."""
+    import html as h
+    overview_cards()
+    fol = {f["ref"] for f in (o.decisions or [])}
+    to_decide = [r for r in (o.choices or {}) if r not in fol]
+    refunds = [f for f in (o.decisions or []) if f["refund"] > dec.TOL and not f["refund_paid"]]
+    today = datetime.now(ZoneInfo("Asia/Kolkata")).date()
+    plan = outreach.plan(o, today, outreach.schedule_table(read_config("outreach_schedule.csv")))
+    emails = plan[plan.step != ""].customer_code.nunique() if len(plan) else 0
+    led = tally.ledgers(read_config("tally_ledgers.csv"))
+    ready = sum(1 for e in tally.entries(o, led) if e["ready"])
+    serious = sum(1 for i in o.inputs.issues if i.get("severity") == "High")
+    holds = int(pr.action.isin(["Hold", "Pay after call-back"]).sum())
+    rows = [
+        (not to_decide, f"{len(to_decide)} bank credit{'s' if len(to_decide) != 1 else ''} waiting for a decision"
+         if to_decide else "Every bank credit is settled or decided",
+         "Bank credits", "Record what was decided, by whom and on what evidence."),
+        (not refunds, f"{len(refunds)} refund{'s' if len(refunds) != 1 else ''} decided, not yet paid" if refunds
+         else "No refunds waiting", "Friday payment run", "They're in the payment run's cash plan until the bank shows them."),
+        (not emails, f"{emails} reminder email{'s' if emails != 1 else ''} to send today" if emails
+         else "No reminder emails due today", "Reminders", "Read each one and press Send."),
+        (False, f"Friday's run: {rs(cash['pay_total'])} to pay; Northstar ends at {lakh(cash['closing'])} "
+                f"(floor {lakh(cash['floor'])})" + (f"; {holds} bill{'s' if holds != 1 else ''} held for checks" if holds else ""),
+         "Friday payment run", "A proposal: a person approves and pays it through the bank."),
+        (not ready, f"{ready} receipt{'s' if ready != 1 else ''} ready to post to Tally" if ready
+         else "Nothing new to post to Tally", "Post to Tally", "Download the import file for the accountant."),
+        (not serious, f"{serious} serious problem{'s' if serious != 1 else ''} in the files" if serious
+         else "No serious problems in the files", "Data problems", "Each one says what it means and what to do."),
+    ]
+    st.markdown("<div class='sv-sec' style='margin:6px 0 8px'>What needs doing</div>" + "".join(
+        f"<div class='dl-row {'done' if ok else 'todo'}' style='margin-bottom:8px'><span class='tick'>{'✓' if ok else ''}</span>"
+        f"<div><div class='t'>{h.escape(text)} <span class='rf'>{h.escape(tab)} tab</span></div>"
+        f"<div class='s'>{h.escape(how)}</div></div></div>" for ok, text, tab, how in rows), unsafe_allow_html=True)
+
+
 VIZ_PAGE = (ROOT / "recon" / "viz_view.html").read_text()
 
 
@@ -244,6 +298,7 @@ def show_viz(data: dict, height: int) -> None:
 def page_bank_credits():
     st.subheader("Every November bank credit")
     show_viz(viz.credits(o), 520)
+    decisions_panel()
     order = ["Needs a person", "Bounced - reversed", "Matched - difference explained", "Matched", "Not a customer receipt"]
     counts = m.status.value_counts()
     pick = st.pills("Show", order, default=order, selection_mode="multi", key="status_filter",
@@ -261,6 +316,85 @@ def page_bank_credits():
     st.caption("Auto-match rule: payer, invoice and amount all agree, or the difference is explained by a fixed rule "
                "(TDS u/s 194Q, an approved credit note, an early-payment discount inside its window). Everything else "
                "goes to a person. Suggested matches are applied provisionally and flagged.")
+
+# ---------------------------------------------------------------- 1a. decisions on what the rules left to a person
+def record_decision(row: dict) -> bool:
+    """Add one decision to the log: the Google Sheet when it's set up, else this session. Only the admin can."""
+    if user != "admin":
+        st.error("Only the admin can record decisions.")
+        return False
+    if decision_log.ready(dlog_cfg):
+        ok, err = decision_log.append(dlog_cfg, row)
+        if not ok:
+            st.error(f"Not saved: {err}")
+            return False
+        read_decision_sheet.clear()
+    else:
+        SS.decisions_session.append(row)
+    return True
+
+
+def decisions_panel() -> None:
+    """A tick list of every credit the rules left to a person: what was decided, by whom, on what evidence, and
+    whether its follow-up (a refund leaving the bank) has happened."""
+    import html as h
+    fol = {f["ref"]: f for f in (o.decisions or [])}
+    refs = [r for r in m.sort_values(["date", "ref"]).ref if r in (o.choices or {}) or r in fol]
+    if not refs:
+        return
+    n_done = sum(1 for r in refs if r in fol)
+    st.markdown(f"<div class='dl-head'><div><div class='sv-sec'>Decisions</div><div class='sv-sec-s'>The credits the "
+                f"rules left to a person. Record what was decided, by whom and on what evidence; every tab follows "
+                f"it.</div></div><div class='dl-count'><b>{n_done}</b> of {len(refs)} decided"
+                f"<i style='--p:{n_done / len(refs):.3f}'></i></div></div>", unsafe_allow_html=True)
+    if dlog_error:
+        st.warning(f"The decisions sheet couldn't be read, so the numbers show these credits as undecided. {dlog_error}")
+    elif decision_log.ready(dlog_cfg):
+        st.caption("Saved to the team's decisions sheet in Google Sheets. Every decision is a new row; nothing is "
+                   "overwritten.")
+    else:
+        st.caption("Kept for this session only. Add the Google key in the app's Secrets to keep them for good "
+                   "(see the README).")
+    is_admin = user == "admin"
+    for ref in refs:
+        r = m[m.ref == ref].iloc[0]
+        f = fol.get(ref)
+        who = r.customer or "Unknown payer"
+        if f is None:
+            mark, cls = "", "todo"
+            sub = h.escape(cur(r.reason).split(". Payer identified")[0])
+            sub = f"<span class='q'>Waiting for a decision.</span> {sub}"
+        else:
+            pending = f["refund"] > dec.TOL and not f["refund_paid"]
+            mark, cls = ("◐", "wait") if pending else ("✓", "done")
+            sub = (f"<b>{h.escape(f['label'])}</b> · {h.escape(f['decided_by'] or 'a person')}, {h.escape(f['when'])}"
+                   + (f" · <i>{h.escape(f['evidence'])}</i>" if f["evidence"] else "")
+                   + f"<br><span class='e'>{h.escape(f['effect'])}</span>")
+        c1, c2 = st.columns([6, 1.1], vertical_alignment="center")
+        c1.markdown(f"<div class='dl-row {cls}'><span class='tick'>{mark}</span><div><div class='t'>{h.escape(who)} · "
+                    f"{rs(r.amount)} <span class='rf'>{h.escape(ref)} · {r.date:%d %b}</span></div>"
+                    f"<div class='s'>{sub}</div></div></div>", unsafe_allow_html=True)
+        with c2.popover("Change" if f else "Decide", width="stretch", type="secondary" if f else "primary"):
+            if not is_admin:
+                st.caption("Only the admin can record decisions.")
+                continue
+            opts = (o.choices or {}).get(ref) or []
+            if not opts:
+                st.caption("The rules settle this credit now, so there's nothing to decide.")
+                continue
+            pick = st.radio(f"What was decided about {ref}?", range(len(opts)), key=f"dec_pick_{ref}",
+                            format_func=lambda k, opts=opts: opts[k]["label"])
+            by = st.text_input("Decided by", key=f"dec_by_{ref}", placeholder="e.g. Meera Iyer (CFO)")
+            ev = st.text_input("Evidence", key=f"dec_ev_{ref}", placeholder="e.g. Meera's email of 2 Dec, or a call")
+            if st.button("Record decision", key=f"dec_save_{ref}", type="primary", icon=":material/check:",
+                         disabled=not by.strip(), width="stretch"):
+                if record_decision(dec.new_row(ref, opts[pick], by, ev, user)):
+                    st.rerun()
+            if f is not None and st.button("Reopen: mark it undecided", key=f"dec_reopen_{ref}", type="tertiary"):
+                row = dec.new_row(ref, dict(code="reopen", label="Reopened", amount=0.0, invoice=""), by or user, ev, user)
+                if record_decision(row):
+                    st.rerun()
+
 
 # ---------------------------------------------------------------- 1b. post to Tally (prepared here, imported by a person)
 def page_tally():
@@ -609,9 +743,6 @@ def page_dso():
     st.caption(f"Still owed on 31 Dec is made of: {rs(parts['carried'])} of November invoices due in January · "
                f"{rs(parts['december'])} of December's own invoices not yet paid"
                + (f" · {rs(parts['overdue'])} overdue not collected" if parts["overdue"] else "") + ".")
-    show_viz(viz.offer_cash(o, off), 400)
-    st.caption("Counts only the extra money this offer brings in before 31 December, in the account each customer paid "
-               "into in November. December's other money in and out isn't known yet, so it isn't guessed.")
 
 # ---------------------------------------------------------------- Claude's read on what the rules couldn't settle
 # Only with an Anthropic key in Secrets, and only when the rules flag something they couldn't settle: a credit passed
@@ -811,6 +942,9 @@ def page_downloads():
     ready = [e for e in tally.entries(o, led) if e["ready"]]
     st.download_button("Download tally_receipts_nov2026.xml", tally.to_xml(ready, led["company"]).encode(),
                        file_name="tally_receipts_nov2026.xml", mime="application/xml")
+    st.download_button("Download decisions_log.csv", decisions_log.to_csv(index=False).encode(),
+                       file_name="decisions_log.csv", mime="text/csv",
+                       help="Every decision recorded on the credits the rules left to a person: who, when, evidence.")
     st.caption(f"The Tally file holds the {len(ready)} settled receipts Tally doesn't have yet, for an accountant to "
                "check and import. To choose entries one by one, use the Post to Tally tab. The app itself never posts anything.")
 
@@ -837,11 +971,11 @@ if advisor.ready(claude_cfg):
     claude_exc = [e for e in _X.find(files, o, compute_error) if e["kind"] != "credit"]
 else:
     claude_exc = []
-overview_cards()
-TABS = [("Bank credits", page_bank_credits), ("Post to Tally", page_tally), ("Who owes what", page_owed),
-        ("Stop supply?", page_stop), ("Invoices & reminders", page_outreach), ("Friday payment run", page_payrun),
-        ("DSO target", page_dso), ("Money map", page_money_map), ("Data problems", page_issues),
-        ("Files & settings", page_files), ("Downloads", page_downloads)]
-for tab, (_, render) in zip(st.tabs([name for name, _ in TABS]), TABS, strict=True):
+# the two utility tabs sit on the left; the page opens on the Overview, the only one with the five headline numbers
+TABS = [("Files & settings", page_files), ("Downloads", page_downloads), ("Overview", page_overview),
+        ("Bank credits", page_bank_credits), ("Post to Tally", page_tally), ("Who owes what", page_owed),
+        ("Stop supply?", page_stop), ("Reminders", page_outreach), ("Friday payment run", page_payrun),
+        ("DSO target", page_dso), ("Money map", page_money_map), ("Data problems", page_issues)]
+for tab, (_, render) in zip(st.tabs([name for name, _ in TABS], default="Overview"), TABS, strict=True):
     with tab:
         render()

@@ -31,6 +31,7 @@ class Outputs:
     cash: dict
     settings: dict
     decisions: list = None  # one follow-up per decision in force (recon/decisions.py)
+    choices: dict = None    # for each credit the rules left to a person, the choices offered (before any decision)
 
 
 def read_settings(config_dir: Path = CONFIG) -> dict:
@@ -65,6 +66,7 @@ def compute(files: list[RawFile], settings: dict | None = None, overrides: dict 
     cust_ov = overrides.get("customer_overrides.csv", read_config("customer_overrides.csv"))
     book = CustomerBook(inputs.customers, cust_ov, inputs.issues, settings["default_days"])
     res = run(inputs, book, settings["as_of"])
+    choices = {r: dec.options(res, r) for r in res.matches.ref[res.matches.status == "Needs a person"]}
     followups = dec.apply(res, inputs, overrides.get("decisions"))  # what a person decided about the credits left to them
     age = ag.ageing(res, settings["as_of"])
     summ = ag.customer_summary(age, res, settings["stop_days"])
@@ -77,7 +79,7 @@ def compute(files: list[RawFile], settings: dict | None = None, overrides: dict 
         outflows = pd.concat([outflows, refunds], ignore_index=True)
     verifs = overrides.get("vendor_bank_verifications.csv", read_config("vendor_bank_verifications.csv"))
     run_df, cash = pay.payment_run(inputs, vend_ov, outflows, settings, verifs)
-    return Outputs(inputs, res, res.matches, age, summ, d, run_df, cash, settings, followups)
+    return Outputs(inputs, res, res.matches, age, summ, d, run_df, cash, settings, followups, choices)
 
 
 def apply_cn_approvals(inputs: Inputs, appr: pd.DataFrame) -> None:

@@ -69,8 +69,10 @@ recon/
   tally.py             Tally receipt entries + XML import file for an accountant to check and import (never posts)
 auth.py                sign-in: PBKDF2 password hashes from Streamlit Secrets, fail closed
 mailer.py              sends one email through Resend (the only network write; admin only, test mode by default)
+  recon/decisions.py   the choices for each credit left to a person, and what each decision changes
   recon/outreach.py    which email each open invoice is due (schedule) and the drafted text
   recon/invoice_pdf.py one-page invoice summary PDF from the sales register (in memory, no extra library)
+decision_log.py        keeps the decisions log in the team's Google Sheet (append only)
 advisor.py             asks Claude about what the rules couldn't settle (read-only: no tools; only with a key)
   recon/exceptions.py  what the rules couldn't settle, what Claude reads, and the check of every citation
   pipeline.py          files -> all outputs
@@ -98,7 +100,7 @@ Paste the printed lines into the app's Secrets (Streamlit Cloud: app menu > Sett
 
 ## Invoices and reminders by email (Resend)
 
-The **Invoices & reminders** tab is a calendar of every email the schedule asks for: the invoice 7 days before its
+The **Reminders** tab is a calendar of every email the schedule asks for: the invoice 7 days before its
 due date, then reminders 1, 7, 14 and 30 days after it (`data/config/outreach_schedule.csv`). Each day shows one
 email per customer; click a day for the list. Today holds the backlog: an invoice that has already passed steps gets
 one email today, at the latest step it reached. Later days assume nothing is paid meanwhile. Nothing is sent on its
@@ -141,6 +143,37 @@ model = "claude-opus-5-5"   # optional; this is the default
 ```
 
 Without the key the app is exactly as before, and nothing is sent anywhere.
+
+## Decisions on the credits left to a person (saved to a Google Sheet)
+
+The rules leave some credits to a person (on **Bank credits**, under *Decisions*). Each one gets a short list of
+choices worked out from what the rules found: apply a duplicate payment to an open invoice and refund the rest, refund
+it all, keep it for the next invoice, waive a short payment with a credit note, ask the customer for it, or confirm a
+provisional match. The admin picks one, says who decided and what the evidence is (an email, a call), and records it.
+
+Every tab follows the decision. Take Patil's duplicate ₹73,500: *apply ₹28,350 to INV-1030 and refund ₹45,150*
+settles INV-1030, so its reminders stop. The ₹45,150 goes into the Friday payment run's cash plan, to be paid to the
+account the money came from. The tick shows *waiting for the bank* until a debit to Patil for that amount appears on
+a statement; then it shows the bank reference and the item is done. *Reopen* puts a credit back to undecided. The
+whole log is in **Downloads** (`decisions_log.csv`).
+
+Decisions are kept in a Google Sheet the team owns, one row per decision. The app only reads it and adds rows to the
+end, as plain text; it never edits or deletes one. The Google key is limited to Google Sheets and can only open the
+sheets shared with it. Without the key, decisions last for the browser session and the app says so.
+
+```toml
+[google]
+decisions_sheet = "https://docs.google.com/spreadsheets/d/..."   # shared with the service account as Editor
+
+[google.service_account]   # the fields of the service account's JSON key, as they are
+type = "service_account"
+project_id = "..."
+private_key_id = "..."
+private_key = "-----BEGIN PRIVATE KEY-----\n...\n-----END PRIVATE KEY-----\n"
+client_email = "...@....iam.gserviceaccount.com"
+client_id = "..."
+token_uri = "https://oauth2.googleapis.com/token"
+```
 
 ## Light and dark
 
