@@ -176,9 +176,9 @@ function risk() {
 
 // ------------------------------------------------------------------ payment-run waterfall
 function payrun() {
-  card.innerHTML = head("Does Northstar stay above the floor?", "Start balance, then each payment in this run · dashed = only if it happens · red line = the ₹10 L floor",
-    legend([["#0071E3", "balance"], ["#8E8E93", "payment"], ["#FF3B30", "what-if payment"], ["#34C759", "money in"]], true)) + `<svg id="s"></svg><div class="chips" id="c"></div>`;
-  const w = W(), H = 380, m = { l: 92, r: 16, t: 26, b: 92 };
+  card.innerHTML = head(D.title || "Does Northstar stay above the floor?", D.sub || "Start balance, then each payment in this run · dashed = only if it happens · red line = the ₹10 L floor",
+    legend(D.legend || [["#0071E3", "balance"], ["#8E8E93", "payment"], ["#FF3B30", "what-if payment"], ["#34C759", "money in"]], true)) + `<svg id="s"></svg><div class="chips" id="c"></div>`;
+  const w = W(), H = D.title ? 330 : 380, m = { l: 92, r: 16, t: 26, b: D.title ? 66 : 92 };
   const svg = d3.select("#s").attr("width", w).attr("height", H);
   let level = 0; const bars = [];
   D.steps.forEach(s => {
@@ -210,7 +210,7 @@ function payrun() {
   });
   svg.append("line").attr("x1", m.l).attr("x2", w - m.r).attr("y1", y(D.floor)).attr("y2", y(D.floor)).attr("stroke", "#FF3B30").attr("stroke-width", 1.8);
   svg.append("text").attr("x", m.l - 10).attr("y", y(D.floor) + 17).attr("text-anchor", "end").attr("font-size", 11.5).attr("font-weight", 750).attr("fill", "#C4000F").text("floor");
-  document.getElementById("c").innerHTML = `<span class="chip"><b>Not in this run:</b></span>` + D.others.map(o =>
+  document.getElementById("c").innerHTML = (D.others.length ? `<span class="chip"><b>${esc(D.others_label || "Not in this run:")}</b></span>` : "") + D.others.map(o =>
     `<span class="chip ${o.tone}">${esc(o.label)} <span class="w">· ${esc(o.why.split(" (")[0])}</span></span>`).join("");
 }
 

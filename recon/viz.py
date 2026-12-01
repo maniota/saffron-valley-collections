@@ -369,3 +369,24 @@ def problem_rows(o) -> dict:
         if n:
             counts.append(dict(tag=tag, tone=tone, n=n))
     return dict(type="problemlist", rows=rows, counts=counts, total=len(rows))
+
+
+def offer_cash(o, offer) -> dict:
+    """Northstar against the Rs 10 L floor: after Friday's run (Sharma paid, if the call-back clears), plus the money
+    this offer brings in early. December's other money in and out isn't in the data, so it isn't guessed."""
+    from . import dso_plan
+    cash = o.cash
+    start = cash["closing_if_holds_released"]
+    early = dso_plan.early_cash(o, offer)
+    ns = early.get("Northstar", 0.0)
+    steps = [dict(label="Northstar after Friday's run", kind="total", value=start,
+                  note="Sharma paid" if cash["closing_if_holds_released"] != cash["closing"] else ""),
+             dict(label="Paid early because of the offer", kind="up" if ns >= 0 else "down", value=abs(ns),
+                  note="after the discount"),
+             dict(label="Northstar with the offer", kind="total", value=start + ns)]
+    others = [dict(label=f"{k}: {'+' if v >= 0 else '-'}₹{inr(round(abs(v)))}", why="paid into this account in November",
+                   tone="accent") for k, v in early.items() if k != "Northstar"]
+    return dict(type="payrun", steps=steps, floor=cash["floor"], others=others,
+                title="What the offer does to Northstar", others_label="Also comes in:",
+                sub="After Friday's run, plus the money this offer brings in before 31 Dec · red line = the ₹10 L floor",
+                legend=[["#0071E3", "balance"], ["#34C759", "money in early"]])

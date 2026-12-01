@@ -265,3 +265,18 @@ def test_a_known_debit_added_by_a_person_is_used():
     known = pd.DataFrame([dict(date="2026-12-04", description="Electricity", amount="38,210", basis="confirmed by AP")])
     o = compute(default_files(), read_settings(), overrides={"expected_outflows.csv": known})
     assert o.cash["expected_outflows"] == 38210 and o.cash["sweep_needed"] > 0     # Sharma would breach the floor
+
+
+def test_offer_cash_into_northstar(o):
+    """Box B with all three customers: DSO 20.3 for Rs 6,237, and the money it brings in early lands in Northstar
+    (where they paid in November). Half the uptake brings in about half the cash."""
+    from recon import dso_plan, viz
+    codes = dso_plan.long_term_carried_codes(o)
+    full = dso_plan.Offer(who="none", settle={c: 1.0 for c in codes})
+    assert round(dso_plan.evaluate(o, full)["dso"], 1) == 20.3
+    early = dso_plan.early_cash(o, full)
+    assert set(early) == {"Northstar"} and round(early["Northstar"]) == 617463   # 6,23,700 less the 6,237 discount
+    half = dso_plan.early_cash(o, dso_plan.Offer(who="none", settle={c: 1.0 for c in codes}, settle_uptake=0.5))
+    assert abs(half["Northstar"] - early["Northstar"] / 2) < 1
+    steps = viz.offer_cash(o, full)["steps"]
+    assert round(steps[0]["value"]) == 1032051 and round(steps[-1]["value"]) == 1032051 + 617463

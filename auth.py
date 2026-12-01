@@ -61,6 +61,7 @@ def configured_users(st) -> dict:
 def gate(st, ui) -> str:
     """Show the sign-in screen until a valid user signs in; returns the username. Stops the script otherwise."""
     if st.session_state.get("auth_user"):
+        st.empty()  # same element layout as the sign-in run, so the tabs aren't rebuilt (and reset) on the next click
         return st.session_state.auth_user
     users = configured_users(st)
     # The whole sign-in screen (its styling included) lives in one placeholder. On success it's cleared at once and

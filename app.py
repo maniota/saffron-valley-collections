@@ -5,7 +5,7 @@ Read-only by design: this app never moves money and never posts to Tally.
 from __future__ import annotations
 
 import io
-from datetime import datetime
+from datetime import datetime, timedelta
 
 import pandas as pd
 import streamlit as st
@@ -347,46 +347,51 @@ def page_dso():
     st.markdown("### Try your own offer")
     st.caption("Choose an offer and see DSO on 31 December. December is taken to look like November. "
                "Nothing here changes any record.")
+    long_codes = dso_plan.long_term_carried_codes(o)
+    metro = dso_plan.metro_code(o)
     a, b = st.columns(2)
     with a, st.container(border=True):
         st.markdown("**A. A discount on new December invoices**")
-        st.caption("Customers who pay a December invoice quickly get money off it.")
-        who = st.radio("Offer it to", ["Nobody", "Every customer", "Customers on 45 or 60 days", "Metro only"],
-                       index=0, key="d_who")
-        pct = st.slider("Discount (%)", 0.5, 3.0, 2.0, 0.5, key="d_pct")
-        win = st.slider("If they pay within (days)", 5, 20, 10, 1, key="d_win")
-        upt = st.slider("Share of customers who take it (%)", 0, 100, 100, 5, key="d_upt")
+        st.caption("Money off a December invoice if the customer pays it within a set number of days of the invoice.")
+        who_a = st.radio("Offer it to", ["Nobody", "Every customer", "Customers on 45 or 60 days", "Metro only"],
+                         index=0, key="d_who")
+        pct_a = st.slider("Discount", 0.5, 3.0, 2.0, 0.5, key="d_pct", format="%.1f%%")
+        win_a = st.slider("If they pay within (days)", 5, 30, 10, 1, key="d_win")
+        upt_a = st.slider("Share of customers who take it", 0, 100, 100, 5, key="d_upt", format="%d%%")
     with b, st.container(border=True):
         st.markdown("**B. Ask for early payment of November invoices due in January**")
-        st.caption("These November invoices aren't due until January, so they'd still be owed on 31 December:")
-        st.markdown("\n".join(f"- **{short_name(n)}** · {inv} · {rs(amt)} · due {due:%d %b}"
-                              for inv, n, amt, due in d["carried_items"]))
-        names = {o.result.book.get(k).name: k for k in dso_plan.long_term_carried_codes(o)}
-        chosen = st.multiselect("Who agrees to pay early", list(names), default=[], key="d_set",
-                                format_func=short_name)
-        spct = st.slider("Discount for paying early (%)", 0.5, 2.0, 1.0, 0.25, key="d_spct")
-        sby = st.date_input("Pay by", dso_plan.Offer().settle_by, key="d_sby")
-    off = dso_plan.Offer(pct=pct, window=win, uptake=upt / 100, collect_overdue=True,
+        st.caption("Money off a November invoice that isn't due until January, if the customer pays it within a set "
+                   "number of days from today. These would otherwise still be owed on 31 December:")
+        st.markdown("\n".join(f"- **{short_name(n)}** · {inv} · {rs(amt_)} · due {due:%d %b}"
+                              for inv, n, amt_, due in d["carried_items"]))
+        who_b = st.radio("Offer it to", ["Nobody", "All of them", "Metro only"], index=0, key="d_who_b")
+        pct_b = st.slider("Discount", 0.5, 3.0, 1.0, 0.5, key="d_pct_b", format="%.1f%%")
+        win_b = st.slider("If they pay within (days)", 5, 30, 15, 1, key="d_win_b")
+        upt_b = st.slider("Share of customers who take it", 0, 100, 100, 5, key="d_upt_b", format="%d%%")
+        pay_by = as_of + timedelta(days=win_b)
+        st.caption(f"Within {win_b} days means paid by {pay_by:%d %b}.")
+    settle_codes = {"Nobody": [], "All of them": long_codes, "Metro only": [c for c in long_codes if c == metro]}[who_b]
+    off = dso_plan.Offer(pct=pct_a, window=win_a, uptake=upt_a / 100, collect_overdue=True,
                          who={"Nobody": "none", "Every customer": "all", "Customers on 45 or 60 days": "long",
-                              "Metro only": "metro"}[who],
-                         settle={names[n]: spct for n in chosen}, settle_by=sby)
+                              "Metro only": "metro"}[who_a],
+                         settle={c: pct_b for c in settle_codes}, settle_by=pay_by,
+                         settle_uptake=upt_b / 100)
     r = dso_plan.evaluate(o, off)
-    ann = [x for x in [r["dec_annualised"]] + [s["annualised"] for s in r["settle_rows"]] if x is not None]
-    worst = max(ann) if ann else None
     ui.cards([
         dict(label="DSO on 31 December", value=f"{r['dso']:.1f}", unit="days",
              tone="accent" if r["dso"] <= 25 else "alert", dot="green" if r["dso"] <= 25 else "red",
              sub="meets the 25-day target" if r["dso"] <= 25 else f"misses 25 by {r['dso'] - 25:.1f} days"),
         dict(label="Still owed on 31 Dec", value=lakh_num(r["ar"]), unit="L",
              sub=f"25 days allows {lakh(r['ceiling_25'])}"),
-        dict(label="Cost of the discounts", value=rs(r["cost"]["total"]), sub="one month's offers"),
-        dict(label="The discount as a yearly rate", value=f"{worst * 100:.0f}%" if worst else "–",
-             sub="what giving it costs, expressed as interest" if worst else "no discount offered"),
+        dict(label="Cost of the discounts", value=rs(r["cost"]["total"]), sub="money given up, once"),
     ])
     parts = r["parts"]
     st.caption(f"Still owed on 31 Dec is made of: {rs(parts['carried'])} of November invoices due in January · "
                f"{rs(parts['december'])} of December's own invoices not yet paid"
                + (f" · {rs(parts['overdue'])} overdue not collected" if parts["overdue"] else "") + ".")
+    show_viz(viz.offer_cash(o, off), 400)
+    st.caption("Counts only the extra money this offer brings in before 31 December, in the account each customer paid "
+               "into in November. December's other money in and out isn't known yet, so it isn't guessed.")
 
 # ---------------------------------------------------------------- 6. issues
 def page_issues():

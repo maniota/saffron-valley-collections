@@ -29,8 +29,8 @@ class Offer:
     uptake: float = 1.0              # share of offered value that takes it
     settle: dict = field(default_factory=dict)  # customer code -> pct, to settle Nov invoices due in January early
     settle_by: date = date(2026, 12, 15)
+    settle_uptake: float = 1.0       # share of those November invoices actually paid early
     collect_overdue: bool = True
-    cost_of_funds: float = 0.11      # annual, for comparison (assumption)
 
 
 def annualised(pct: float, days_early: int) -> float:
@@ -68,7 +68,7 @@ def evaluate(o, offer: Offer, as_of: date = date(2026, 11, 30), target: date = d
         cost = i.total * u * offer.pct / 100
         dec_open += exp_open
         dec_cost += cost
-        dec_rows.append(dict(customer=c.name, invoice_date=d, amount=i.total, credit_days=c.credit_days,
+        dec_rows.append(dict(code=c.code, customer=c.name, invoice_date=d, amount=i.total, credit_days=c.credit_days,
                              offered=bool(u), open_31dec=round(exp_open, 2), discount_cost=round(cost, 2)))
 
     # Invoices already open on 30 November
@@ -86,10 +86,12 @@ def evaluate(o, offer: Offer, as_of: date = date(2026, 11, 30), target: date = d
         else:
             pct = offer.settle.get(c.code)
             if pct is not None and offer.settle_by <= target:
-                cost = i.open * pct / 100
+                u = offer.settle_uptake
+                cost = i.open * u * pct / 100
                 settle_cost += cost
-                settle_rows.append(dict(customer=c.name, invoice=i.invoice_no, amount=i.open, due=due, pct=pct,
-                                        cost=round(cost, 2), days_early=(due - offer.settle_by).days,
+                carried += i.open * (1 - u)
+                settle_rows.append(dict(code=c.code, customer=c.name, invoice=i.invoice_no, amount=i.open * u, due=due,
+                                        pct=pct, cost=round(cost, 2), days_early=(due - offer.settle_by).days,
                                         annualised=annualised(pct, (due - offer.settle_by).days)))
             else:
                 carried += i.open
@@ -109,7 +111,7 @@ def evaluate(o, offer: Offer, as_of: date = date(2026, 11, 30), target: date = d
         parts=dict(carried=carried, overdue=overdue_left, december=dec_open),
         overdue_total=overdue, due_in_december=due_in_dec,
         cost=dict(december=dec_cost, settlement=settle_cost, total=dec_cost + settle_cost),
-        dec_annualised=dec_annual, settle_rows=settle_rows, dec_rows=dec_rows, cost_of_funds=offer.cost_of_funds,
+        dec_annualised=dec_annual, settle_rows=settle_rows, dec_rows=dec_rows,
     )
 
 
@@ -163,3 +165,23 @@ def breakeven_uptake(o, who="all") -> float | None:
         else:
             lo = mid
     return hi
+
+
+def early_cash(o, offer: Offer) -> dict:
+    """Extra money in by 31 Dec because of the offer, net of the discount, by bank: each customer's money is counted
+    in the account they paid into in November. Customers with no November receipt are shown as 'account unknown'."""
+    base = evaluate(o, Offer(who="none", collect_overdue=offer.collect_overdue))
+    new = evaluate(o, offer)
+    per = {}
+    for b, n in zip(base["dec_rows"], new["dec_rows"], strict=True):   # same invoices, same order
+        per[n["code"]] = per.get(n["code"], 0.0) + (b["open_31dec"] - n["open_31dec"]) - n["discount_cost"]
+    for r in new["settle_rows"]:
+        per[r["code"]] = per.get(r["code"], 0.0) + r["amount"] - r["cost"]
+    m = o.matches[o.matches.status != "Not a customer receipt"]
+    bank_of = m.groupby("customer_code").bank.agg(lambda b: b.value_counts().index[0]).to_dict()
+    out = {}
+    for code, v in per.items():
+        if abs(v) > 0.5:
+            k = bank_of.get(code, "account unknown")
+            out[k] = out.get(k, 0.0) + v
+    return {k: round(v, 2) for k, v in out.items()}
