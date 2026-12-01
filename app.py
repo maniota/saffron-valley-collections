@@ -974,8 +974,8 @@ else:
 # the two utility tabs sit on the left; the page opens on the Overview, the only one with the five headline numbers
 TABS = [("Files & settings", page_files), ("Downloads", page_downloads), ("Overview", page_overview),
         ("Bank credits", page_bank_credits), ("Post to Tally", page_tally), ("Who owes what", page_owed),
-        ("Stop supply?", page_stop), ("Reminders", page_outreach), ("Friday payment run", page_payrun),
-        ("DSO target", page_dso), ("Money map", page_money_map), ("Data problems", page_issues)]
+        ("Data problems", page_issues), ("Reminders", page_outreach), ("Stop supply?", page_stop),
+        ("Friday payment run", page_payrun), ("DSO target", page_dso), ("Money map", page_money_map)]
 for tab, (_, render) in zip(st.tabs([name for name, _ in TABS], default="Overview"), TABS, strict=True):
     with tab:
         render()
