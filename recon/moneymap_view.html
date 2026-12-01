@@ -24,6 +24,11 @@
   .chip { border:none; cursor:pointer; border-radius:980px; padding:7px 14px; font-size:12.5px; font-weight:650;
     background:rgba(118,118,128,.12); color:var(--ink); transition:background .2s,color .2s; font-family:inherit; }
   .chip.on { background:var(--accent); color:#fff; }
+  /* full screen (Show every transaction): the map fills the window; Exit or Esc brings it back */
+  .chip.exitfs { display:none; background:#1D1D1F; color:#F5F5F7; }
+  body.full { background:#F5F5F7; overflow:auto; }
+  body.full .wrap { padding:22px 28px 28px; }
+  body.full .chip.exitfs { display:inline-flex; align-items:center; gap:6px; }
   .legend { display:flex; gap:16px; flex-wrap:wrap; font-size:12px; color:var(--ink2); margin:2px 4px 8px; }
   .legend span::before { content:""; display:inline-block; width:9px; height:9px; border-radius:50%; margin-right:6px; vertical-align:-1px; background:var(--c); }
   svg { display:block; overflow:visible; }
@@ -51,7 +56,7 @@
     <div class="top">
       <div class="read"><b>Money in</b><span class="arrow">→</span><b>our two accounts</b><span class="arrow">→</span><b>money out</b>
         <span>· ribbon width = rupees · hover anything · click a group to open it</span></div>
-      <div class="chips"><button class="chip" id="attn">Show only what needs attention</button><button class="chip" id="all">Show every transaction</button></div>
+      <div class="chips"><button class="chip" id="attn">Show only what needs attention</button><button class="chip" id="all">Show every transaction</button><button class="chip exitfs" id="exitfs" title="Esc also works">Exit full screen ✕</button></div>
     </div>
     <div class="legend"><span style="--c:#34C759">matched</span><span style="--c:#FF3B30">needs a person</span><span style="--c:#FF9500">bounced cheque</span><span style="--c:#8E8E93">not customer money / spending</span><span style="--c:#0071E3">our accounts</span></div>
     <svg id="map"></svg>
@@ -257,10 +262,33 @@ function render() {
 function focus(id) { const s = svg.node(); s.classList.add("focus"); s.querySelectorAll(".f-" + id).forEach(n => n.classList.add("on")); }
 function unfocus() { const s = svg.node(); s.classList.remove("focus"); s.querySelectorAll(".on").forEach(n => n.classList.remove("on")); hide(); }
 
-document.getElementById("all").onclick = e => { showAll = !showAll; e.target.classList.toggle("on", showAll);
-  e.target.textContent = showAll ? "Back to the summary" : "Show every transaction";
-  if (!showAll) [...D.inflows, ...D.outflows].forEach(c => c.open = ["Need a person", "Bounced cheque", "Suppliers", "Bounce & charges"].includes(c.name));
-  render(); };
+function setAll(on) { showAll = on; const b = document.getElementById("all"); b.classList.toggle("on", on);
+  b.textContent = on ? "Back to the summary" : "Show every transaction";
+  if (!on) [...D.inflows, ...D.outflows].forEach(c => c.open = ["Need a person", "Bounced cheque", "Suppliers", "Bounce & charges"].includes(c.name));
+  render(); }
+// "Show every transaction" opens the map full screen. The frame is same-origin, so it can cover the app window; where
+// the browser allows it, it also goes truly full screen. Exit, Esc, or the browser's own Esc brings everything back.
+let full = false, realFs = false, savedStyle = "";
+const frame = window.frameElement;
+function enterFull() {
+  if (full) return; full = true; document.body.classList.add("full");
+  if (frame) { savedStyle = frame.getAttribute("style") || "";
+    frame.style.cssText = "position:fixed;left:0;top:0;width:100vw;height:100vh;z-index:2147483000;border:0;background:#F5F5F7;";
+  }
+  try { const de = document.documentElement, r = de.requestFullscreen && de.requestFullscreen(); if (r && r.catch) r.catch(() => {}); } catch (e) {}
+  window.scrollTo(0, 0);
+}
+function exitFull() {
+  if (!full) return; full = false; document.body.classList.remove("full");
+  if (frame) frame.setAttribute("style", savedStyle);
+  try { if (document.fullscreenElement) { realFs = false; document.exitFullscreen().catch(() => {}); } } catch (e) {}
+  setAll(false);
+}
+document.addEventListener("fullscreenchange", () => {
+  if (document.fullscreenElement) realFs = true; else if (realFs) { realFs = false; exitFull(); } });
+document.getElementById("all").onclick = () => { if (full) exitFull(); else { setAll(true); enterFull(); } };
+document.getElementById("exitfs").onclick = exitFull;
+document.addEventListener("keydown", e => { if (e.key === "Escape") exitFull(); });
 document.getElementById("attn").onclick = e => { const on = svg.node().classList.toggle("attn"); e.target.classList.toggle("on", on); };
 render();
 window.addEventListener("resize", () => render());
