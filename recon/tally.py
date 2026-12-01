@@ -7,7 +7,7 @@ Transactions), after doing the "first in Tally" steps it lists.
 from __future__ import annotations
 
 import re
-from xml.sax.saxutils import escape
+from xml.sax.saxutils import escape  # nosec B406: used to write XML, never to parse it
 
 import pandas as pd
 

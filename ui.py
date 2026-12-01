@@ -136,9 +136,61 @@ def hero(eyebrow: str, title: str, meta: str) -> None:
                 f"<div class='meta'>{html.escape(meta)}</div>", unsafe_allow_html=True)
 
 
+LOADER_CSS = """<style>
+.sv-load { position: fixed; inset: 0; z-index: 1000001; display: grid; place-items: center;
+  background: rgba(242, 244, 248, .62); -webkit-backdrop-filter: blur(18px) saturate(160%); backdrop-filter: blur(18px) saturate(160%);
+  animation: svIn .28s ease var(--d, .35s) both; }
+@keyframes svIn { from { opacity: 0 } to { opacity: 1 } }
+.sv-card { display: flex; flex-direction: column; align-items: center; gap: 14px; min-width: 360px; padding: 34px 46px 28px;
+  border-radius: 28px; background: linear-gradient(145deg, rgba(255,255,255,.95), rgba(255,255,255,.74));
+  border: 1px solid rgba(255,255,255,.95); box-shadow: inset 0 1px 0 #fff, 0 34px 90px -34px rgba(16,42,94,.42); }
+.sv-ring { position: relative; width: 82px; height: 82px; display: grid; place-items: center; }
+.sv-ring::before { content: ""; position: absolute; inset: 0; border-radius: 50%;
+  background: conic-gradient(from 0deg, rgba(0,113,227,0) 0deg, rgba(0,113,227,.25) 120deg, #0071E3 300deg, #5AC8FA 360deg);
+  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 7px), #000 calc(100% - 6.5px));
+  mask: radial-gradient(farthest-side, transparent calc(100% - 7px), #000 calc(100% - 6.5px));
+  animation: svSpin 1s linear infinite; }
+.sv-ring::after { content: ""; position: absolute; inset: 15px; border-radius: 50%;
+  background: radial-gradient(circle at 32% 28%, #fff, #E6F0FF); box-shadow: inset 0 0 0 1px rgba(0,113,227,.14);
+  animation: svPulse 1.6s ease-in-out infinite; }
+.sv-ring span { position: relative; z-index: 1; font-size: 26px; font-weight: 700; color: #0071E3; animation: svPulse 1.6s ease-in-out infinite; }
+@keyframes svSpin { to { transform: rotate(360deg) } }
+@keyframes svPulse { 0%, 100% { transform: scale(.94) } 50% { transform: scale(1.05) } }
+.sv-step { font-size: 18px; font-weight: 700; letter-spacing: -.015em; color: #1D1D1F; margin-top: 4px; }
+.sv-sub { font-size: 13px; color: #6E6E73; margin-top: -8px; text-align: center; max-width: 320px; line-height: 1.45; }
+.sv-bar { width: 250px; height: 5px; border-radius: 99px; background: rgba(0,113,227,.12); overflow: hidden; }
+.sv-bar i { display: block; width: 38%; height: 100%; border-radius: 99px; background: linear-gradient(90deg, #5AC8FA, #0071E3);
+  animation: svSlide 1.25s cubic-bezier(.45,.05,.55,.95) infinite; }
+@keyframes svSlide { 0% { transform: translateX(-110%) } 100% { transform: translateX(270%) } }
+.sv-steps { display: flex; gap: 16px; font-size: 12px; color: #86868B; margin-top: 2px; }
+.sv-steps b { color: #0071E3; font-weight: 650; } .sv-steps s { text-decoration: none; color: #1E7B34; }
+</style>"""
+LOAD_STEPS = ["Read the Drive folder", "Match bank credits", "Build the views"]
+
+
+def loading(slot, step: int, title: str, sub: str, first: bool = True) -> None:
+    """Full-screen loading overlay in `slot` (an st.empty()). It fades in only after 0.35 s, so a quick
+    rerun never flashes it; later steps of the same load show at once."""
+    marks = []
+    for i, name in enumerate(LOAD_STEPS):
+        marks.append(f"<s>✓ {name}</s>" if i < step else f"<b>● {name}</b>" if i == step else f"<span>○ {name}</span>")
+    slot.markdown(
+        f"{LOADER_CSS}<div class='sv-load' style='--d:{'.35s' if first else '0s'}'><div class='sv-card'>"
+        f"<div class='sv-ring'><span>₹</span></div><div class='sv-step'>{html.escape(title)}</div>"
+        f"<div class='sv-sub'>{html.escape(sub)}</div><div class='sv-bar'><i></i></div>"
+        f"<div class='sv-steps'>{''.join(marks)}</div></div></div>", unsafe_allow_html=True)
+
+
+def to_js(data) -> str:
+    """JSON that is safe inside a <script> block: no '<', '>' or '&' survive, so a bank narration or a customer
+    name containing '</script>' can't end the block early. The strings decode back unchanged in JavaScript."""
+    import json
+    js = json.dumps(data, default=lambda x: x.item() if hasattr(x, "item") else str(x))
+    return js.replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026")
+
+
 def wrap_row_height(df, widths: dict, char_px: float = 6.9, line_px: int = 19) -> int:
     """Row height (px) at which every cell in the given columns shows its whole text when wrapped."""
-    import math
     lines = 1
     for col, w in widths.items():
         per_line = max(8, int((w - 18) / char_px))

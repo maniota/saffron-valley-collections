@@ -156,3 +156,19 @@ def test_tally_entries_are_prepared_not_posted(o):
     assert by["CSB-005"]["vtype"] == "Contra"
     doc = xml.dom.minidom.parseString(tally.to_xml([e for e in ents if e["ready"]], "Saffron Valley Foods Pvt Ltd"))
     assert len(doc.getElementsByTagName("VOUCHER")) == sum(e["ready"] for e in ents)
+
+
+def test_visual_data_cannot_break_out_of_its_script_block():
+    """Bank narrations and customer names are third-party text. Embedded in the visuals' <script>, a value
+    like '</script><img onerror=...>' must not be able to end the block; it must still decode unchanged."""
+    import json
+    import pathlib
+    import ui
+    evil = {"narration": "NEFT CR-X </script><img src=x onerror=alert(1)> & co", "n": 1}
+    js = ui.to_js(evil)
+    assert "<" not in js and ">" not in js and "&" not in js
+    assert json.loads(js) == evil
+    # every visual page escapes quotes too, for values that land in HTML attributes
+    for page in ("viz_view.html", "moneymap_view.html"):
+        src = (pathlib.Path(__file__).resolve().parent.parent / "recon" / page).read_text()
+        assert '/[&<>"\']/g' in src

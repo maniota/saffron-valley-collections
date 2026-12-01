@@ -51,7 +51,7 @@ const T = { green:["#1E7B34","#34C759"], red:["#C4000F","#FF3B30"], orange:["#B5
   accent:["#0060C7","#0071E3"], amber:["#8A5300","#FFCC00"], purple:["#7A3A9F","#AF52DE"] };
 const L = v => "₹" + (Math.round(v / 1e3 + 1e-9) / 100).toFixed(2) + " L";
 const R = v => "₹" + Math.round(v).toLocaleString("en-IN");
-const esc = s => String(s ?? "").replace(/[&<>]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;"}[c]));
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const tip = document.getElementById("tip");
 const show = (e, h) => { tip.innerHTML = h; tip.style.opacity = 1; tip.style.left = Math.min(e.clientX + 16, innerWidth - 440) + "px";
   tip.style.top = Math.max(6, Math.min(e.clientY + 16, innerHeight - 150)) + "px"; };
@@ -69,7 +69,7 @@ function credits() {
     t(`<b>${esc(g.label)}</b><br>${g.n} credit${g.n > 1 ? "s" : ""} · ${R(g.amount)}`) + `>${g.amount / D.total > .09 ? L(g.amount) : ""}</div>`).join("");
   const keys = D.groups.map(g => `<span style="--c:${C[g.tone][1]}"><b>${g.n}</b> ${esc(g.label).toLowerCase()}</span>`).join("");
   const rows = D.issues.map(x => `<div class="row" style="--c:${C[x.tone][1]}" ` +
-    t(`<b>${R(x.amount)} · ${esc(x.who)}</b><br><span class="k">${x.date} · ${x.bank} · ${x.ref}${x.invoices ? " → " + esc(x.invoices) : ""}</span><br>${esc(x.full)}<br><span class="todo">What to do: ${esc(x.todo)}</span>`) +
+    t(`<b>${R(x.amount)} · ${esc(x.who)}</b><br><span class="k">${esc(x.date)} · ${esc(x.bank)} · ${esc(x.ref)}${x.invoices ? " → " + esc(x.invoices) : ""}</span><br>${esc(x.full)}<br><span class="todo">What to do: ${esc(x.todo)}</span>`) +
     `><span class="a">${R(x.amount)}</span><span class="n">${esc(x.who)}</span><span class="i">${esc(x.issue)}</span></div>`).join("");
   const clean = D.clean.map(c => `<span class="chip green">${esc(c.name)} <span class="w">· ${L(c.total)}</span></span>`).join("");
   card.innerHTML = head(`Where November's ${L(D.total)} stands`, `${D.n} credits across both banks · hover any line for the full reason and what to do`, "") +

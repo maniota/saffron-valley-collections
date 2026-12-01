@@ -80,5 +80,5 @@ before then. If she does, deal with it as you would on the job and
 cover it in your Loom.
 
 ## Channels
-- Ask Meera (she replies ONCE by email, ~10 min): https://docs.google.com/forms/d/e/1FAIpQLSdlDsmNenSZvADxd0Zmw7XbqXMinRv9PE-RMW_kMWShYIm4Zw/viewform
-- Submit: https://docs.google.com/forms/d/e/1FAIpQLScbmHtzsWbdApCjTKenpo2KLHRV3-jY6A3ITmnFi2pA8-jjqA/viewform
+- Ask Meera (she replies ONCE by email, ~10 min): (Deztrox Google Form; link kept private)
+- Submit: (Deztrox Google Form; link kept private)

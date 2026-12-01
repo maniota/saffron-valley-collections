@@ -5,9 +5,7 @@ Read-only by design: this app never moves money and never posts to Tally.
 from __future__ import annotations
 
 import io
-import json
 from datetime import datetime
-from pathlib import Path
 
 import pandas as pd
 import streamlit as st
@@ -47,7 +45,7 @@ def cur(text):
     return text.replace("Rs ", "₹") if isinstance(text, str) else text
 
 
-@st.cache_data(ttl=300, show_spinner="Reading the Drive folder...")
+@st.cache_data(ttl=300, show_spinner=False)
 def fetch_drive(url: str, nonce: int):
     files = drive_files(url)
     return [(f.name, f.data, f.folder, f.origin) for f in files], datetime.now().strftime("%d %b %Y, %H:%M")
@@ -91,7 +89,11 @@ with st.sidebar:
 # ---------------------------------------------------------------- gather files
 source_note = ""
 files: list[RawFile] = []
+loader = st.empty()  # full-screen overlay while the folder is read and the numbers are built
+shown = False
 if mode.startswith("Google"):
+    ui.loading(loader, 0, "Reading the Drive folder", "Fetching the latest bank statements, invoices and masters")
+    shown = True
     try:
         raw, when = fetch_drive(folder, st.session_state.nonce)
         files = [RawFile(*r) for r in raw]
@@ -113,14 +115,18 @@ for u in uploads or []:
     files.append(RawFile(u.name, u.getvalue(), "nagpur_branch_invoices" if role == "branch_invoice" else "", "upload"))
     source_note += f" + upload {u.name}"
 
+ui.loading(loader, 1, "Matching bank credits to invoices",
+           f"{len(files)} files · scanned invoices are read once, then remembered", first=not shown)
 try:
     o = compute(files, settings=s, overrides={
         "credit_note_approvals.csv": cn_appr.dropna(how="all").fillna(""),
         "vendor_bank_verifications.csv": verifs.dropna(how="all").fillna(""),
     })
 except Exception as e:
+    loader.empty()
     st.error(f"Couldn't process the inputs: {e}")
     st.stop()
+loader.empty()
 
 m, age, cs, d, pr, cash = o.matches, o.ageing, o.customers, o.dso, o.payment_run, o.cash
 as_of = s["as_of"]
@@ -155,7 +161,7 @@ VIZ_PAGE = (ROOT / "recon" / "viz_view.html").read_text()
 
 def show_viz(data: dict, height: int) -> None:
     """One of the tab visuals (recon/viz_view.html), fed with data from recon/viz.py."""
-    js = json.dumps(data, default=lambda x: x.item() if hasattr(x, "item") else str(x))
+    js = ui.to_js(data)
     components.html(VIZ_PAGE.replace("__DATA__", js), height=height, scrolling=False)
 
 
@@ -219,7 +225,7 @@ with tabs[1]:
         disabled=[c for c in grid.columns if c != "Include"],
         column_config={"Include": st.column_config.CheckboxColumn("Include", width=84),
                        **{c: st.column_config.TextColumn(c, width=w) for c, w in widths.items()}})
-    chosen = [e for e, inc in zip(ents, edited.Include) if inc]
+    chosen = [e for e, inc in zip(ents, edited.Include, strict=True) if inc]
     st.caption("The bounced cheque isn't listed: the deposit and its return cancel out. "
                "Ledger names come from data/config/tally_ledgers.csv and must match the names in your Tally exactly.")
     firsts = sorted({f for e in chosen for f in e["first"]})
@@ -420,6 +426,6 @@ with tabs[8]:
         return sum(max(54, (len(c["items"]) if c["open"] else 0) * 40) for c in cats) + 20 * (len(cats) - 1)
 
     svg_h = max(side_h(mm["inflows"]), side_h(mm["outflows"]), 544) + 58
-    page = (ROOT / "recon" / "moneymap_view.html").read_text().replace("__DATA__", json.dumps(mm, default=str))
+    page = (ROOT / "recon" / "moneymap_view.html").read_text().replace("__DATA__", ui.to_js(mm))
     components.html(page, height=int(svg_h * 0.95) + 260, scrolling=True)
 

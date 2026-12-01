@@ -4,6 +4,7 @@ Files are recognised by name, so the team can drop a new statement into the fold
 """
 from __future__ import annotations
 
+import functools
 import io
 import re
 from dataclasses import dataclass, field
@@ -66,9 +67,16 @@ def _pdf_text(b: bytes) -> tuple[str, str]:
     return passes[0] if passes else ("", "unreadable")
 
 
-def _pdf_passes(b: bytes) -> list[tuple[str, str]]:
+@functools.lru_cache(maxsize=64)
+def _pdf_passes(b: bytes) -> tuple[tuple[str, str], ...]:
     """Text layer if there is one; otherwise several OCR passes (different resolutions / modes).
-    Callers keep the first pass whose content validates itself (e.g. invoice arithmetic)."""
+    Callers keep the first pass whose content validates itself (e.g. invoice arithmetic).
+    Cached by the file's bytes: OCR takes ~2 s, and the same PDF gives the same text, so only a new or
+    changed file is read again."""
+    return tuple(_pdf_passes_uncached(b))
+
+
+def _pdf_passes_uncached(b: bytes) -> list[tuple[str, str]]:
     import pdfplumber
 
     with pdfplumber.open(io.BytesIO(b)) as pdf:

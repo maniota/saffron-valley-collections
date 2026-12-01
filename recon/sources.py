@@ -15,13 +15,23 @@ UA = {"User-Agent": "Mozilla/5.0 (recon-app)"}
 ENTRY = re.compile(r'<div class="flip-entry" id="entry-([^"]+)".*?<div class="flip-entry-title">([^<]+)</div>', re.S)
 
 
+DRIVE_ID = re.compile(r"[A-Za-z0-9_-]{10,100}")
+
+
 def folder_id(url_or_id: str) -> str:
+    """The folder id from a Drive link or a bare id. Anything that isn't a plain Drive id is refused, so a
+    typed-in value can never change the host, scheme or query of the URLs below."""
     m = re.search(r"folders/([A-Za-z0-9_-]{10,})", url_or_id or "")
-    return m.group(1) if m else (url_or_id or "").strip()
+    fid = m.group(1) if m else (url_or_id or "").strip()
+    if not DRIVE_ID.fullmatch(fid):
+        raise ValueError("That doesn't look like a Google Drive folder link or id.")
+    return fid
 
 
 def _get(url: str, timeout: int = 20) -> bytes:
-    with urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=timeout) as r:
+    if not url.startswith("https://drive.google.com/"):  # the only host this app ever reads from
+        raise ValueError("Only Google Drive is read.")
+    with urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=timeout) as r:  # nosec B310: https Drive only, checked above
         return r.read()
 
 
@@ -35,6 +45,8 @@ def drive_files(url_or_id: str, folder_name: str = "", depth: int = 0) -> list[R
     fid = folder_id(url_or_id)
     out = []
     for file_id, name in list_folder(fid):
+        if not DRIVE_ID.fullmatch(file_id):
+            continue
         if "." not in name and depth < 2:  # sub-folder (Drive folders have no extension)
             out += drive_files(file_id, name, depth + 1)
             continue

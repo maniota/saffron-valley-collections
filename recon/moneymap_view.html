@@ -58,7 +58,7 @@ const T = { green:["#1E7B34","#34C759","rgba(52,199,89,.13)"], red:["#C4000F","#
   accent:["#0060C7","#0071E3","rgba(0,122,255,.10)"] };
 const L = v => "₹" + (Math.round(v / 1e3 + 1e-9) / 100).toFixed(2) + " L";
 const R = v => "₹" + Math.round(v).toLocaleString("en-IN");
-const esc = s => String(s ?? "").replace(/[&<>]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;"}[c]));
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const tip = document.getElementById("tip");
 const show = (e, h) => { tip.innerHTML = h; tip.style.opacity = 1; tip.style.left = Math.min(e.clientX + 16, innerWidth - 460) + "px";
   tip.style.top = Math.min(e.clientY + 16, innerHeight - 160) + "px"; };
@@ -156,7 +156,7 @@ function render() {
         gFlow.append("path").attr("d", d).attr("class", `flow dim f-${c.id}`).attr("data-tone", c.tone)
           .attr("fill", `url(#gr-${c.tone}-${dir})`).attr("fill-opacity", .9)
           .on("mouseenter", e => focus(c.id)).on("mouseleave", unfocus)
-          .on("mousemove", e => show(e, `<b>${esc(c.name)} ${dir === "in" ? "→" : "←"} ${acct}</b><br>${L(v)}`));
+          .on("mousemove", e => show(e, `<b>${esc(c.name)} ${dir === "in" ? "→" : "←"} ${esc(acct)}</b><br>${L(v)}`));
         s0 += sw;
       });
     });
@@ -180,7 +180,7 @@ function render() {
         .on("click", () => { c.open = !c.isOpen; if (showAll) { showAll = false; document.getElementById("all").classList.remove("on"); D.inflows.concat(D.outflows).forEach(x => x.open = x === c ? c.open : x.isOpen); } render(); })
         .on("mouseenter", () => focus(c.id)).on("mouseleave", unfocus)
         .on("mousemove", e => show(e, `<b>${esc(c.name)}</b> · ${esc(c.sub)}<br><span class="k">${esc(c.blurb)}</span><br>` +
-          Object.entries(c.by_account).map(([a, v]) => `${a}: ${L(v)}`).join(" · ") + `<br><span class="k">Click to ${c.isOpen ? "close" : "open"}</span>`));
+          Object.entries(c.by_account).map(([a, v]) => `${esc(a)}: ${L(v)}`).join(" · ") + `<br><span class="k">Click to ${c.isOpen ? "close" : "open"}</span>`));
       pill(g, cx, c.cy, c.w, c.name, c.sub, c.tone, { h: 50, shadow: true });
       // count badge when closed
       if (!c.isOpen) {
@@ -237,7 +237,7 @@ function render() {
   D.transfers.forEach(t => {
     const a = card[t.source], b = card[t.target]; if (!a || !b) return;
     const x = (X.cardL + X.cardR) / 2, y0 = a.y + a.h + 6, y1 = b.y - 8;
-    const g = gNode.append("g").attr("class", "hit").on("mousemove", e => show(e, `<b>Sweep ${t.source} → ${t.target}</b><br>${R(t.value)} on ${t.date} (${t.ref}). Our own money moving between our accounts: not income, not spending.`)).on("mouseleave", hide);
+    const g = gNode.append("g").attr("class", "hit").on("mousemove", e => show(e, `<b>Sweep ${esc(t.source)} → ${esc(t.target)}</b><br>${R(t.value)} on ${esc(t.date)} (${esc(t.ref)}). Our own money moving between our accounts: not income, not spending.`)).on("mouseleave", hide);
     g.append("line").attr("x1", x).attr("x2", x).attr("y1", y0).attr("y2", y1 - 8).attr("stroke", "#0071E3").attr("stroke-width", 3).attr("stroke-dasharray", "2 6").attr("stroke-linecap", "round");
     g.append("path").attr("d", `M${x - 8},${y1 - 12} L${x},${y1} L${x + 8},${y1 - 12}`).attr("fill", "none").attr("stroke", "#0071E3").attr("stroke-width", 3).attr("stroke-linecap", "round");
     const label = `Sweep ${L(t.value)} · ${t.date}`, w = tw(label, F1) + 26, ly = (y0 + y1) / 2 - 4;
