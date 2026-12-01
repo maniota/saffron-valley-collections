@@ -584,9 +584,13 @@ def claude_jobs() -> dict:
 
 def _claude_run(job: dict, cfg: dict, text: str, exc: list, index: dict) -> None:
     from recon import exceptions as X
-    takes, meta, err = advisor.read_exceptions(cfg, text, X.task(exc))
-    job.update(meta=meta, error=err, takes=X.check_takes(takes, exc, index) if takes else {},
-               status="error" if err else "done",
+    try:
+        takes, meta, err = advisor.read_exceptions(cfg, text, X.task(exc))
+        checked = X.check_takes(takes, exc, index) if takes else {}
+    except Exception as e:  # anything unexpected ends the job with a message, never a page stuck on "looking"
+        takes, meta, err, checked = None, dict(served_by=cfg.get("model", ""), cost_usd=0.0, tokens=0), \
+            f"Claude's read couldn't be finished ({type(e).__name__}).", {}
+    job.update(meta=meta, error=err, takes=checked, status="error" if err else "done",
                when=datetime.now(ZoneInfo("Asia/Kolkata")).strftime("%d %b, %H:%M IST"))
 
 
