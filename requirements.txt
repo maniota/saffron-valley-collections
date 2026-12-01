@@ -3,3 +3,4 @@ streamlit==1.67.0
 pandas==3.1.2
 pdfplumber==0.11.11
 pytesseract==0.3.13
+# rebuilt 1 Dec 2026: restart so the app loads the updated ui.py (motion)
