@@ -1,0 +1,11 @@
+customer_code,customer,credit_days,total_owed,unapplied_credit,net_balance,not_due,overdue,disputed,max_days_past_due,recommendation,why
+C09,Vidarbha Trading Co,30,42000.0,-0.0,42000.0,18900.0,23100.0,0.0,36,Stop supply,"INV-1011 Rs 23,100 is 36 days past due; bounced cheque in Nov (NSB-005)"
+C03,Metro FreshMart Retail Pvt Ltd,60,787500.0,-0.0,787500.0,472500.0,315000.0,0.0,34,Escalate (key account),"Meets the stop rule, but this is a key account. CFO call before Monday; stop if no payment date. INV-1002 Rs 315,000 is 34 days past due"
+NEW-WARDHAKI,Wardha Kirana Stores,30,21000.0,-0.0,21000.0,21000.0,0.0,0.0,0,Verify customer,Not in the customer master; no approved credit terms. Nothing overdue
+C01,Shree Balaji Traders,30,87150.0,-0.0,87150.0,34650.0,52500.0,0.0,5,Watch,"INV-1029 Rs 52,500 is 5 days past due"
+C04,Godavari Agencies,30,1680.0,-0.0,1680.0,0.0,1680.0,0.0,19,Watch,"INV-1018 Rs 1,680 is 19 days past due"
+C06,Patil & Sons,30,28350.0,73500.0,-45150.0,0.0,28350.0,0.0,3,OK,"Net balance is in our favour or nil (credit Rs 45,150 held for them)"
+C10,Ganesh Wholesale,30,53760.0,-0.0,53760.0,53760.0,0.0,0.0,0,OK,Nothing overdue
+C11,Kaveri Mart LLP,45,67200.0,-0.0,67200.0,67200.0,0.0,0.0,0,OK,Nothing overdue
+C05,Nandi Foods Distribution,45,147000.0,-0.0,147000.0,147000.0,0.0,0.0,0,OK,Nothing overdue
+C14,Om Sai Supermarkets,30,15750.0,-0.0,15750.0,15750.0,0.0,0.0,0,OK,Nothing overdue

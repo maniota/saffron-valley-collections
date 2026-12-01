@@ -1,0 +1,16 @@
+customer_code,customer_name,invoice_no,invoice_date,credit_days,due_date,days_past_due,bucket,invoice_amount,credit_notes,received,tds_discount,balance,disputed,source,notes
+C10,Ganesh Wholesale,INV-1035,2026-11-09,30.0,2026-12-09,0.0,Not due,53760.0,0.0,0.0,0.0,53760.0,0.0,Tally sales register,
+C04,Godavari Agencies,INV-1018,2026-10-12,30.0,2026-11-11,19.0,1-30 days overdue,84000.0,0.0,82320.0,0.0,1680.0,0.0,Tally sales register,
+C11,Kaveri Mart LLP,INV-1041,2026-11-20,45.0,2027-01-04,0.0,Not due,67200.0,0.0,0.0,0.0,67200.0,0.0,Tally sales register,
+C03,Metro FreshMart Retail Pvt Ltd,INV-1002,2026-08-28,60.0,2026-10-27,34.0,31-60 days overdue,315000.0,0.0,0.0,0.0,315000.0,0.0,Tally sales register,
+C03,Metro FreshMart Retail Pvt Ltd,INV-1031,2026-11-02,60.0,2027-01-01,0.0,Not due,472500.0,0.0,0.0,0.0,472500.0,0.0,Tally sales register,
+C05,Nandi Foods Distribution,INV-1027,2026-10-22,45.0,2026-12-06,0.0,Not due,63000.0,0.0,0.0,0.0,63000.0,0.0,Tally sales register,
+C05,Nandi Foods Distribution,INV-1043,2026-11-23,45.0,2027-01-07,0.0,Not due,84000.0,0.0,0.0,0.0,84000.0,0.0,Tally sales register,
+C14,Om Sai Supermarkets,INV-1045,2026-11-25,30.0,2026-12-25,0.0,Not due,15750.0,0.0,0.0,0.0,15750.0,0.0,Tally sales register,
+C06,Patil & Sons,INV-1030,2026-10-28,30.0,2026-11-27,3.0,1-30 days overdue,31500.0,3150.0,0.0,0.0,28350.0,0.0,Tally sales register,
+C06,Patil & Sons,On account (NSB-013),2026-11-20,,,,Unapplied credit,0.0,0.0,73500.0,0.0,-73500.0,0.0,Bank receipt,Receipt held on account: INV-1012 already settled. Refund or apply once agreed.
+C01,Shree Balaji Traders,INV-1029,2026-10-26,30.0,2026-11-25,5.0,1-30 days overdue,52500.0,0.0,0.0,0.0,52500.0,0.0,Tally sales register,C01 is the original record
+C01,Shree Balaji Traders,INV-1046,2026-11-26,30.0,2026-12-26,0.0,Not due,34650.0,0.0,0.0,0.0,34650.0,0.0,Tally sales register,C01 is the original record
+C09,Vidarbha Trading Co,INV-1011,2026-09-25,30.0,2026-10-25,36.0,31-60 days overdue,23100.0,0.0,0.0,0.0,23100.0,0.0,Tally sales register,
+C09,Vidarbha Trading Co,INV-1040,2026-11-18,30.0,2026-12-18,0.0,Not due,18900.0,0.0,0.0,0.0,18900.0,0.0,Tally sales register,
+NEW-WARDHAKI,Wardha Kirana Stores,NGP-0090,2026-11-10,30.0,2026-12-10,0.0,Not due,21000.0,0.0,0.0,0.0,21000.0,0.0,Nagpur branch invoice (not in Tally),"Branch invoice, not yet in Tally; Customer not in master; credit days assumed; Not in customer master; assumed 30 days"

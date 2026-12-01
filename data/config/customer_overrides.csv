@@ -1,0 +1,2 @@
+code,keep,credit_days,reason
+C01,yes,30,"C01 is the original record. C13 was added by sales in Oct 2026 with 45 days and nothing on file approves the longer terms. Its 'Pvt Ltd' name doesn't fit the GSTIN, which belongs to a partnership firm (PAN type F). Same GSTIN means the same customer. Using 30 days until Finance approves otherwise."

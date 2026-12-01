@@ -1,0 +1,9 @@
+scenario,dso_31dec,receivables_31dec,meets_25,discount_cost,carried,overdue_left,december_open
+Do nothing: overdue not collected,47.9,1812090,False,0,623700,420630,767760
+"Collect every overdue rupee, no discounts",36.8,1391460,False,0,623700,0,767760
+"2/10 net 30 offered to everyone, half take it",28.4,1074780,False,11737,623700,0,451080
+"2/10 net 30 offered to everyone, all take it",20.0,758100,True,23474,623700,0,134400
+Metro takes 2/10 on its December invoice,24.3,918960,True,9450,623700,0,295260
+Metro settles its November invoice early for 1%,24.3,918960,True,4725,151200,0,767760
+"Recommended: 1% early settlement from Metro, Kaveri and Nandi",20.3,767760,True,6237,0,0,767760
+"2/10 net 30 offered only to the 45/60-day accounts, all take it",22.5,851760,True,16254,623700,0,228060

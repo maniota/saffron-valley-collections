@@ -1,0 +1,9 @@
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.DS_Store
+.streamlit/secrets.toml
+
+# explainer videos made for me, not part of the hand-in (120 MB)
+brief/video/

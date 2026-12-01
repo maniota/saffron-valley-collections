@@ -1,0 +1,129 @@
+"""Regression tests on the dataset Meera sent (bundled copy). Run: pytest -q"""
+import pytest
+
+from recon.pipeline import compute, default_files
+
+
+@pytest.fixture(scope="module")
+def o():
+    return compute(default_files())
+
+
+def status(o, ref):
+    return o.matches.set_index("ref").loc[ref, "status"]
+
+
+def test_every_november_credit_is_classified(o):
+    assert len(o.matches) == 26
+    assert (o.matches.status != "").all()
+
+
+@pytest.mark.parametrize("ref,expected", [
+    ("NSB-005", "Bounced - reversed"),            # cheque 004512 returned 9 Nov
+    ("NSB-006", "Not a customer receipt"),        # interest
+    ("NSB-018", "Not a customer receipt"),        # GST refund
+    ("CSB-005", "Not a customer receipt"),        # sweep from Northstar
+    ("NSB-003", "Needs a person"),                # Godavari took 2% discount on day 24
+    ("NSB-013", "Needs a person"),                # Patil paid INV-1012 twice
+    ("NSB-016", "Needs a person"),                # Sai Krupa cites Nandi's INV-1043
+    ("NSB-017", "Matched - difference explained"),  # Metro deduction = CN-0042, approved by Meera 1 Dec
+    ("NSB-012", "Needs a person"),                # UPI from Om Sai's contact person
+    ("CSB-003", "Needs a person"),                # NGP-0089 mis-totalled
+    ("NSB-009", "Matched - difference explained"),  # TDS 194Q 250
+    ("CSB-006", "Matched - difference explained"),  # TDS 194Q 180
+    ("NSB-014", "Matched - difference explained"),  # discount earned on day 7
+    ("NSB-011", "Matched - difference explained"),  # after approved CN-0041
+    ("NSB-008", "Matched"),                       # Konkan: 3 invoices, no reference
+    ("NSB-010", "Matched"),                       # paid by group company Kaveri Holdings
+    ("NSB-019", "Matched"),                       # replacement for the bounced cheque
+    ("CSB-004", "Matched"),                       # scanned NGP-0091, read by OCR
+])
+def test_statuses(o, ref, expected):
+    assert status(o, ref) == expected
+
+
+def test_sai_krupa_not_applied_to_nandi(o):
+    r = o.matches.set_index("ref").loc["NSB-016"]
+    assert r.invoices == "INV-1034"
+    assert o.result.ledger["INV-1043"].open == 84000
+
+
+def test_receivables(o):
+    a = o.ageing
+    assert round(a[a.bucket != "Unapplied credit"].balance.sum()) == 1251390   # after CN-0042 (Rs 1,05,000)
+    assert round(a.balance.sum()) == 1177890
+    assert "INV-1027" in set(a.invoice_no)  # counted once, not twice
+    assert round(a[a.invoice_no == "INV-1027"].balance.sum()) == 63000
+    assert "NGP-0089" not in set(a.invoice_no)  # the Rs 2,000 casting error is not owed
+
+
+def test_shree_balaji_one_customer_30_days(o):
+    c = o.result.book.get("C13")
+    assert c.code == "C01" and c.credit_days == 30
+
+
+def test_stop_supply(o):
+    rec = o.customers.set_index("customer").recommendation
+    assert rec["Vidarbha Trading Co"] == "Stop supply"
+    assert rec["Metro FreshMart Retail Pvt Ltd"] == "Escalate (key account)"
+    assert rec["Patil & Sons"] == "OK"
+
+
+def test_payment_run(o):
+    p = o.payment_run.set_index("bill_no")
+    for b in ("B-503", "B-512", "B-509", "B-510"):
+        assert p.loc[b, "action"] == "Exclude", b
+    assert p.loc["B-506", "action"] == "Pay after call-back"   # Sharma: overdue MSME, but bank change unverified
+    assert p.loc["B-514", "action"] == "Hold"
+    assert "9921" in p.loc["B-506", "pay_to"] and "VERIFY" in p.loc["B-506", "pay_to"]
+    assert p.loc["B-513", "pay_amount"] == 69000                                      # 46 of 50 bags
+    assert p.loc["B-515", "pay_amount"] == 235200                                     # 2% discount
+    assert o.cash["closing"] >= o.cash["floor"]
+
+
+def test_never_moves_money():
+    """Static guarantee: no code path can call a payment API or write to Tally."""
+    import pathlib
+    import re
+    src = "\n".join(p.read_text() for p in pathlib.Path(__file__).resolve().parent.parent.glob("recon/*.py"))
+    assert not re.search(r"requests\.post|urlopen\([^)]*data=|method=.POST|tally.*(?:post|import)\(", src, re.I)
+
+
+def test_cn_approval_by_email_is_data(o):
+    cn = o.inputs.credit_notes.set_index("cn_no")
+    assert cn.loc["CN-0042", "approved"] and cn.loc["CN-0042", "approved_late"]
+    assert o.result.ledger["INV-0995"].open == 0
+
+
+def test_bridge_still_reconciles(o):
+    from recon.exports import bridge
+    b = bridge(o)
+    assert round(b[0][1]) == 1545422                 # the team-like Tally view, before CN-0042
+    assert round(b[-1][1]) == round(o.ageing.balance.sum())
+
+
+def test_sharma_released_only_to_verified_account():
+    import pandas as pd
+    from recon.pipeline import read_settings
+    s = read_settings()
+    s["sweep"] = 200000
+    ver = pd.DataFrame([dict(vendor_code="V02", account_last4="4410", verified_by="Meera Iyer",
+                             verified_on="2026-12-01", method="call-back to owner on number on file")])
+    o2 = compute(default_files(), settings=s, overrides={"vendor_bank_verifications.csv": ver})
+    p = o2.payment_run.set_index("bill_no")
+    assert p.loc["B-506", "action"] == "Pay" and "4410" in p.loc["B-506", "pay_to"]
+    assert "NOT the master" in p.loc["B-506", "checks"]          # master still says 9921: correct it
+    assert (p[p.action == "Pay"].northstar_after.astype(float) >= 1000000).all()
+    assert p.loc["B-515", "action"] == "Pay"                     # sweep keeps the Kisan discount
+
+
+def test_dso_discount_scenarios(o):
+    from recon import dso_plan as P
+    s = {r["scenario"]: r for r in P.scenarios(o)}
+    assert s["Collect every overdue rupee, no discounts"]["dso_31dec"] == 36.8
+    assert not s["Collect every overdue rupee, no discounts"]["meets_25"]
+    rec = s["Recommended: 1% early settlement from Metro, Kaveri and Nandi"]
+    assert rec["meets_25"] and rec["dso_31dec"] == 20.3 and rec["discount_cost"] == 6237
+    assert s["Metro settles its November invoice early for 1%"]["dso_31dec"] == 24.3
+    assert abs(P.breakeven_uptake(o, "all") - 0.70) < 0.01          # 70% of December billing must take 2/10
+    assert round(P.annualised(2, 20) * 100, 1) == 37.2               # 2/10 net 30 = 37% a year

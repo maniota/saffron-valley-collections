@@ -1,0 +1,93 @@
+# Saffron Valley Foods: collections matching and receivables
+
+A read-only automation for the CFO. Open the link to see a money map of both bank accounts, every November bank credit
+(what matched, what needs a person, and why), who owes what as of 30 Nov, who to stop supplying, a proposed Friday
+payment run, and an early-payment discount calculator for the DSO target.
+
+**It never moves money and never posts to a ledger.** No code path calls a payment API or Tally. A test
+(`test_never_moves_money`) checks for that.
+
+- Live app: _see submission_
+- Decisions and assumptions: [DECISIONS.md](DECISIONS.md)
+- How AI was used: [AI_USE.md](AI_USE.md)
+- Hand-in CSVs: [outputs/](outputs/)
+
+## How the inputs reach it (no code edits)
+
+| Source | How it updates |
+|---|---|
+| The client's Google Drive folder | Read live; re-read every 5 min or on **Refresh now**. Drop a new statement, master or bills file into the folder and the page changes. |
+| Uploads in the sidebar | A file is recognised by its name. A new sales register, master or bills file replaces the folder's; bank statements and branch invoices are added. |
+| "Extra bank lines" table in the sidebar | The 28 to 30 Nov Northstar lines arrived by email, so they sit here. Edit or add rows and results update immediately. |
+| `data/config/*.csv` | Judgment calls kept as data: Shree Balaji's terms, MSME status, cash floor, stop-supply threshold, expected debits. |
+
+Files are recognised by name (`recon/loaders.py`, `ROLE_PATTERNS`): `sales_register…`, `customer_master…`,
+`credit_note…`, `northstar…` (CSV or PDF, any number), `coastal…` (PDF or CSV), `vendor_master…`, `…open_bills…`,
+and branch invoices in a `nagpur…` folder or named `NGP-…`. Bank lines are de-duplicated by bank and reference, so a
+full statement can later replace the email extract safely.
+
+## How matching works
+
+`recon/matching.py`. Deterministic rules, so the same input always gives the same, explainable answer.
+
+1. **Not customer money**: interest, tax refunds, transfers between our own accounts (it spots the mirror debit).
+2. **Bounced cheques**: a cheque credit later reversed by a `CHQ RTN` debit for the same cheque and amount.
+3. **Who paid**: the narration is matched against customer names and their aliases. That includes duplicate master
+   records sharing a GSTIN, group companies named in the master notes, and a customer's contact person for individual
+   UPI payers.
+4. **Which invoice**: references are parsed (`INV1004`, `INV 1009`, `NGP87`, `NGP-91`). With no reference, it uses the
+   payer's only open invoice of that amount, or the only combination of invoices that sums to it.
+5. **Explained differences** auto-match: TDS u/s 194Q (0.1% of taxable), approved credit notes, and early-payment
+   discounts earned inside their window.
+6. **Everything else needs a person**, with a reason and a suggested match. Examples: a reference to *another*
+   customer's invoice, a duplicate payment, an unearned discount, a deduction against an unapproved credit note,
+   a mis-totalled invoice, an individual payer.
+
+Receipts are applied in date order, so a second payment of an already-settled invoice is caught as a duplicate.
+
+Scanned branch invoices are OCR'd at several settings, and a reading is accepted only if the invoice's own
+arithmetic checks (taxable + tax = total). A misread can't slip through silently.
+
+## Code
+
+```
+app.py                 Streamlit UI (read-only)
+ui.py                  visual system: frosted-glass cards, segmented tabs, system colours, blue accent
+recon/
+  sources.py           live Google Drive folder reader (public link, no API key)
+  loaders.py           CSV/PDF/OCR loaders; records every data problem found
+  parties.py           customer resolution: duplicates by GSTIN, aliases, group payers, contact persons
+  matching.py          bank credit -> invoice matching
+  ageing.py            ageing as of cut-off, stop-supply rules, DSO check
+  payments.py          Friday payment-run PROPOSAL (approval, duplicates, already-paid, bank-change hold,
+                       GRN, discounts, MSME cap, cash floor)
+  exports.py           CSVs, the 15.4 L bridge, DSO explanation
+  dso_plan.py          what early-payment discounts would do to DSO on 31 Dec (scenarios + calculator)
+  moneymap.py          every bank line shaped for the money map: money in -> accounts -> money out (moneymap_view.html, D3)
+  viz.py               data for the visual at the top of each tab: payer cards for bank credits, who-owes bars, stop-line bars,
+                       cash waterfall, DSO options (viz_view.html, D3)
+  pipeline.py          files -> all outputs
+data/inputs/           the folder as received on 1 Dec (fallback when Drive is unreachable)
+data/supplementary/    Northstar 28 to 30 Nov from Meera's email
+data/config/           judgment calls as data
+outputs/               matches.csv, ageing.csv, friday_payment_run.csv (+ customer_summary, data_issues, dso_discount_scenarios)
+scripts/build_outputs.py
+tests/test_recon.py    expected results on this dataset
+```
+
+## Run locally
+
+```bash
+python -m venv .venv && source .venv/bin/activate
+pip install -r requirements.txt pytest
+brew install tesseract          # or apt-get install tesseract-ocr (only for scanned invoices)
+streamlit run app.py
+pytest -q
+python scripts/build_outputs.py            # bundled copy -> outputs/
+python scripts/build_outputs.py --drive    # live Drive folder -> outputs/
+```
+
+## Deploy (Streamlit Community Cloud, free)
+
+Push the repo to GitHub, go to share.streamlit.io, choose **Create app**, then this repo, branch `main` and `app.py`.
+`packages.txt` installs tesseract for OCR; `requirements.txt` installs the rest.

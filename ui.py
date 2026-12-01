@@ -1,0 +1,171 @@
+"""Visual system for the app: Apple-style type, frosted 'liquid glass' cards, system colours, blue accent."""
+from __future__ import annotations
+
+import html
+
+import streamlit as st
+
+ACCENT = "#0071E3"
+INK, INK2, INK3 = "#1D1D1F", "#6E6E73", "#86868B"
+
+# Apple system colours, darker text variants for contrast on light glass; (text, tint)
+TONES = {
+    "green": ("#1E7B34", "rgba(52,199,89,.16)"),
+    "blue": ("#0060C7", "rgba(0,122,255,.12)"),
+    "red": ("#C4000F", "rgba(255,59,48,.13)"),
+    "orange": ("#B53D00", "rgba(255,149,0,.17)"),
+    "amber": ("#8A5300", "rgba(255,204,0,.22)"),
+    "purple": ("#7A3A9F", "rgba(175,82,222,.14)"),
+    "gray": ("#5C5C61", "rgba(142,142,147,.16)"),
+}
+
+STATUS_TONE = {"Matched": "green", "Matched - difference explained": "blue", "Needs a person": "red",
+               "Not a customer receipt": "gray", "Bounced - reversed": "orange"}
+REC_TONE = {"Stop supply": "red", "Escalate (key account)": "orange", "Verify customer": "purple", "Watch": "amber",
+            "OK": "green"}
+ACTION_TONE = {"Pay": "green", "Pay after call-back": "orange", "Hold": "red", "Exclude": "gray", "Schedule": "blue", "Defer (cash floor)": "orange"}
+
+CSS = f"""
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+
+:root {{ --accent: {ACCENT}; --ink: {INK}; --ink2: {INK2}; --ink3: {INK3}; }}
+
+.stApp {{
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", Inter, "Segoe UI", Roboto, sans-serif;
+  color: var(--ink);
+  background:
+    radial-gradient(1100px 620px at 6% -12%, rgba(0,122,255,.20), transparent 62%),
+    radial-gradient(900px 560px at 100% -4%, rgba(94,92,230,.15), transparent 60%),
+    radial-gradient(1000px 700px at 55% 115%, rgba(90,200,250,.18), transparent 62%),
+    #F5F5F7;
+  background-attachment: fixed;
+  -webkit-font-smoothing: antialiased;
+}}
+header[data-testid="stHeader"] {{ background: rgba(245,245,247,.55); backdrop-filter: blur(20px) saturate(180%);
+  -webkit-backdrop-filter: blur(20px) saturate(180%); }}
+.block-container {{ padding-top: 2.4rem; max-width: 1380px; }}
+h1, h2, h3, [data-testid="stHeading"] * {{ letter-spacing: -.022em; color: var(--ink); }}
+h3 {{ font-weight: 650 !important; font-size: 1.35rem !important; }}
+
+/* ---------- liquid glass ---------- */
+.glass {{
+  position: relative; isolation: isolate;
+  background: linear-gradient(145deg, rgba(255,255,255,.78) 0%, rgba(255,255,255,.46) 100%);
+  backdrop-filter: blur(26px) saturate(185%); -webkit-backdrop-filter: blur(26px) saturate(185%);
+  border: 1px solid rgba(255,255,255,.75);
+  border-radius: 22px;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.95), inset 0 -1px 0 rgba(0,0,0,.03),
+              0 10px 34px -8px rgba(16,42,94,.16), 0 2px 6px rgba(16,42,94,.05);
+  overflow: hidden;
+}}
+.glass::before {{  /* specular sheen across the top */
+  content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none; border-radius: inherit;
+  background: radial-gradient(120% 70% at 20% -20%, rgba(255,255,255,.85), rgba(255,255,255,0) 55%);
+}}
+.glass::after {{  /* faint edge refraction */
+  content: ""; position: absolute; inset: 0; pointer-events: none; border-radius: inherit;
+  box-shadow: inset 0 0 0 .5px rgba(255,255,255,.6), inset 0 18px 30px -24px rgba(255,255,255,.9);
+}}
+
+/* ---------- hero ---------- */
+.eyebrow {{ font-size: 13px; font-weight: 600; color: var(--accent); letter-spacing: .01em; text-transform: none; }}
+.title {{ font-size: 40px; font-weight: 700; letter-spacing: -.03em; line-height: 1.08; margin: 4px 0 16px; color: var(--ink); }}
+.banner {{ display: flex; gap: 14px; align-items: flex-start; padding: 14px 18px; border-radius: 18px; margin-bottom: 18px; }}
+.banner .ic {{ flex: none; width: 30px; height: 30px; border-radius: 9px; display: grid; place-items: center;
+  background: linear-gradient(180deg, #2E8BFF, {ACCENT}); box-shadow: 0 4px 10px rgba(0,113,227,.35); }}
+.banner .t {{ font-size: 14px; line-height: 1.45; color: var(--ink); }}
+.banner .m {{ font-size: 12.5px; color: var(--ink2); margin-top: 3px; }}
+
+/* ---------- KPI cards: one grid, so every card in a row is the same size ---------- */
+.kpis {{ display: grid; gap: 14px; margin: 2px 0 26px; grid-auto-rows: 1fr; }}
+.kpi {{ display: flex; flex-direction: column; padding: 18px 20px 16px; min-height: 150px; }}
+.kpi .l {{ display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 500; color: var(--ink2); }}
+.kpi .dot {{ width: 8px; height: 8px; border-radius: 50%; flex: none; }}
+.kpi .v {{ font-size: 31px; font-weight: 650; letter-spacing: -.028em; line-height: 1.1; margin-top: 10px;
+  font-variant-numeric: tabular-nums; color: var(--ink); white-space: nowrap; }}
+.kpi .v small {{ font-size: 17px; font-weight: 600; color: var(--ink2); margin-left: 3px; letter-spacing: -.01em; }}
+.kpi .s {{ margin-top: auto; padding-top: 12px; font-size: 12.5px; line-height: 1.4; color: var(--ink2); }}
+.kpi.accent .v {{ color: var(--accent); }}
+.kpi.alert .v {{ color: #C4000F; }}
+
+/* ---------- tabs as a segmented control (Streamlit 1.6x uses React Aria tabs) ---------- */
+.stTabs [role="tablist"] {{ gap: 2px; padding: 4px; border-radius: 13px; width: fit-content; max-width: 100%;
+  height: auto; background: rgba(118,118,128,.13); backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px);
+  overflow-x: auto; }}
+.stTabs [role="tablist"]::after, .stTabs .react-aria-SelectionIndicator {{ display: none !important; }}
+.stTabs [role="tab"] {{ height: 34px; padding: 0 15px; margin: 0; border-radius: 10px; background: transparent;
+  white-space: nowrap; transition: background .2s ease, box-shadow .2s ease; }}
+.stTabs [role="tab"] p {{ font-size: 14px; font-weight: 500; color: var(--ink) !important; }}
+.stTabs [role="tab"]:hover {{ background: rgba(255,255,255,.45); }}
+.stTabs [role="tab"][aria-selected="true"] {{ background: rgba(255,255,255,.96);
+  box-shadow: 0 3px 8px rgba(0,0,0,.10), 0 1px 1px rgba(0,0,0,.05); }}
+.stTabs [role="tab"][aria-selected="true"] p {{ font-weight: 600; }}
+.stTabs [role="tabpanel"] {{ padding-top: 18px; }}
+
+/* multiselect chips: tinted, not solid */
+[data-baseweb="tag"] {{ background: rgba(0,113,227,.11) !important; border-radius: 8px !important; }}
+[data-baseweb="tag"] span, [data-baseweb="tag"] svg {{ color: #0060C7 !important; fill: #0060C7 !important; }}
+
+/* ---------- surfaces ---------- */
+[data-testid="stDataFrame"], [data-testid="stTable"] {{ border-radius: 16px; overflow: hidden;
+  border: 1px solid rgba(0,0,0,.06); box-shadow: 0 8px 28px -10px rgba(16,42,94,.14); background: #fff; }}
+[data-testid="stExpander"] details {{ border-radius: 16px; border: 1px solid rgba(255,255,255,.75);
+  background: rgba(255,255,255,.6); backdrop-filter: blur(22px); -webkit-backdrop-filter: blur(22px);
+  box-shadow: 0 6px 22px -10px rgba(16,42,94,.14); }}
+[data-testid="stAlert"] {{ border-radius: 16px; }}
+section[data-testid="stSidebar"] {{ background: rgba(250,250,252,.62); backdrop-filter: blur(30px) saturate(180%);
+  -webkit-backdrop-filter: blur(30px) saturate(180%); border-right: 1px solid rgba(0,0,0,.06); }}
+section[data-testid="stSidebar"] > div {{ background: transparent; }}
+.stButton button, .stDownloadButton button {{ border-radius: 980px; border: none; background: var(--accent); color: #fff;
+  font-weight: 500; padding: .5rem 1.15rem; box-shadow: 0 4px 12px -4px rgba(0,113,227,.55); }}
+.stButton button:hover, .stDownloadButton button:hover {{ background: #0077ED; color: #fff; }}
+.stButton button p, .stDownloadButton button p {{ color: #fff; }}
+[data-testid="stCaptionContainer"] {{ color: var(--ink2); }}
+.stMarkdown table {{ border-collapse: separate; border-spacing: 0; border-radius: 14px; overflow: hidden;
+  background: rgba(255,255,255,.7); border: 1px solid rgba(0,0,0,.06); }}
+.stMarkdown th {{ background: rgba(118,118,128,.08); font-weight: 600; }}
+.stMarkdown th, .stMarkdown td {{ border: none !important; border-bottom: 1px solid rgba(0,0,0,.05) !important; padding: 8px 14px !important; }}
+</style>
+"""
+
+LOCK = ('<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" '
+        'stroke-linecap="round" stroke-linejoin="round"><rect x="4.5" y="10.5" width="15" height="10" rx="2.5"/>'
+        '<path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/></svg>')
+
+
+def inject() -> None:
+    st.markdown(CSS, unsafe_allow_html=True)
+
+
+def hero(eyebrow: str, title: str, text_html: str, meta_html: str) -> None:
+    st.markdown(
+        f"<div class='eyebrow'>{html.escape(eyebrow)}</div><div class='title'>{html.escape(title)}</div>"
+        f"<div class='glass banner'><div class='ic'>{LOCK}</div><div><div class='t'>{text_html}</div>"
+        f"<div class='m'>{meta_html}</div></div></div>", unsafe_allow_html=True)
+
+
+def cards(items: list[dict], columns: int | None = None) -> None:
+    """items: dict(label, value, sub, tone=None|'accent'|'alert', dot=None|tone name, unit=None)."""
+    n = columns or len(items)
+    out = []
+    for it in items:
+        dot = it.get("dot")
+        dot_html = f"<span class='dot' style='background:{TONES[dot][0]}'></span>" if dot else ""
+        unit = f"<small>{html.escape(it['unit'])}</small>" if it.get("unit") else ""
+        out.append(f"<div class='glass kpi {it.get('tone') or ''}'><div class='l'>{dot_html}{html.escape(it['label'])}</div>"
+                   f"<div class='v'>{html.escape(str(it['value']))}{unit}</div>"
+                   f"<div class='s'>{html.escape(it.get('sub', ''))}</div></div>")
+    st.markdown(f"<div class='kpis' style='grid-template-columns: repeat({n}, minmax(0, 1fr))'>{''.join(out)}</div>",
+                unsafe_allow_html=True)
+
+
+def badge_styler(mapping: dict):
+    """Styler function: tinted pill-like cell for a status column."""
+    def f(col):
+        out = []
+        for v in col:
+            tone = TONES.get(mapping.get(v, ""), None)
+            out.append(f"color: {tone[0]}; background-color: {tone[1]}; font-weight: 600" if tone else "")
+        return out
+    return f

@@ -1,0 +1,8 @@
+key,value,note
+as_of,2026-11-30,Receivables and matching cut-off
+payment_run_date,2026-12-04,Friday payment run
+cash_floor,1000000,Minimum Northstar balance (salaries)
+default_credit_days,30,For customers not in the master
+stop_supply_days_past_due,30,Undisputed invoice this many days past due triggers a stop
+msme_max_days,45,MSMED Act s.15 cap on agreed credit period
+sweep_from_coastal,0,Planned transfer Coastal -> Northstar before the run (Rs)

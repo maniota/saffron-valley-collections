@@ -1,0 +1,260 @@
+<!doctype html>
+<html><head><meta charset="utf-8">
+<script src="https://cdn.jsdelivr.net/npm/d3@7.9.0/dist/d3.min.js"></script>
+<style>
+  :root { --ink:#1D1D1F; --ink2:#6E6E73; --ink3:#86868B; --accent:#0071E3; }
+  * { box-sizing:border-box; }
+  html, body { margin:0; background:transparent; color:var(--ink); -webkit-font-smoothing:antialiased;
+    font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text",Inter,"Segoe UI",sans-serif; }
+  .wrap { padding:2px 4px 18px; }
+  .glass { background:linear-gradient(145deg,rgba(255,255,255,.92),rgba(255,255,255,.64)); border:1px solid rgba(255,255,255,.95);
+    border-radius:22px; box-shadow:inset 0 1px 0 #fff,0 16px 44px -18px rgba(16,42,94,.24),0 2px 6px rgba(16,42,94,.05); }
+  .kpis { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:14px; margin-bottom:16px; }
+  .kpi { padding:16px 18px; display:flex; flex-direction:column; gap:4px; }
+  .kpi .l { font-size:12.5px; font-weight:600; color:var(--ink2); display:flex; align-items:center; gap:7px; }
+  .kpi .l i { width:8px; height:8px; border-radius:50%; display:inline-block; }
+  .kpi .v { font-size:28px; font-weight:700; letter-spacing:-.03em; font-variant-numeric:tabular-nums; }
+  .kpi .s { font-size:12px; color:var(--ink2); }
+  .stage { padding:18px 18px 10px; }
+  .top { display:flex; align-items:center; justify-content:space-between; gap:12px; margin:0 4px 6px; flex-wrap:wrap; }
+  .read { display:flex; align-items:center; gap:10px; font-size:13px; color:var(--ink2); }
+  .read b { color:var(--ink); font-weight:650; }
+  .arrow { color:var(--ink3); }
+  .chips { display:flex; gap:8px; }
+  .chip { border:none; cursor:pointer; border-radius:980px; padding:7px 14px; font-size:12.5px; font-weight:650;
+    background:rgba(118,118,128,.12); color:var(--ink); transition:background .2s,color .2s; font-family:inherit; }
+  .chip.on { background:var(--accent); color:#fff; }
+  .legend { display:flex; gap:16px; flex-wrap:wrap; font-size:12px; color:var(--ink2); margin:2px 4px 8px; }
+  .legend span::before { content:""; display:inline-block; width:9px; height:9px; border-radius:50%; margin-right:6px; vertical-align:-1px; background:var(--c); }
+  svg { display:block; overflow:visible; }
+  .colhead { font-size:11px; font-weight:700; letter-spacing:.09em; text-transform:uppercase; fill:var(--ink3); }
+  .flow { transition:opacity .2s, fill-opacity .2s; }
+  .dim { transition:opacity .2s; }
+  svg.focus .dim:not(.on) { opacity:.14; }
+  svg.focus .flow.on { fill-opacity:.62; }
+  svg.attn .dim[data-tone="green"], svg.attn .dim[data-tone="gray"] { opacity:.13; }
+  .hit { cursor:pointer; }
+  .tip { position:fixed; pointer-events:none; max-width:440px; padding:12px 14px; border-radius:14px; font-size:12.5px; line-height:1.45;
+    background:rgba(29,29,31,.94); color:#F5F5F7; box-shadow:0 14px 34px -12px rgba(0,0,0,.55); opacity:0; transition:opacity .12s; z-index:9; }
+  .tip b { font-weight:650; } .tip .k { color:#A1A1A6; } .tip .todo { color:#7CC0FF; }
+</style></head>
+<body><div class="wrap">
+  <div class="kpis" id="kpis"></div>
+  <div class="glass stage">
+    <div class="top">
+      <div class="read"><b>Money in</b><span class="arrow">→</span><b>our two accounts</b><span class="arrow">→</span><b>money out</b>
+        <span>· ribbon width = rupees · hover anything · click a group to open it</span></div>
+      <div class="chips"><button class="chip" id="attn">Show only what needs attention</button><button class="chip" id="all">Show every transaction</button></div>
+    </div>
+    <div class="legend"><span style="--c:#34C759">matched</span><span style="--c:#FF3B30">needs a person</span><span style="--c:#FF9500">bounced cheque</span><span style="--c:#8E8E93">not customer money / spending</span><span style="--c:#0071E3">our accounts</span></div>
+    <svg id="map"></svg>
+  </div>
+</div>
+<div id="tip" class="tip"></div>
+<script>
+const D = __DATA__;
+const T = { green:["#1E7B34","#34C759","rgba(52,199,89,.13)"], red:["#C4000F","#FF3B30","rgba(255,59,48,.10)"],
+  orange:["#B53D00","#FF9500","rgba(255,149,0,.14)"], gray:["#5C5C61","#8E8E93","rgba(142,142,147,.12)"],
+  accent:["#0060C7","#0071E3","rgba(0,122,255,.10)"] };
+const L = v => "₹" + (Math.round(v / 1e3 + 1e-9) / 100).toFixed(2) + " L";
+const R = v => "₹" + Math.round(v).toLocaleString("en-IN");
+const esc = s => String(s ?? "").replace(/[&<>]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;"}[c]));
+const tip = document.getElementById("tip");
+const show = (e, h) => { tip.innerHTML = h; tip.style.opacity = 1; tip.style.left = Math.min(e.clientX + 16, innerWidth - 460) + "px";
+  tip.style.top = Math.min(e.clientY + 16, innerHeight - 160) + "px"; };
+const hide = () => tip.style.opacity = 0;
+
+// ---------------- KPI strip ----------------
+const S = D.summary, N = D.accounts.find(a => a.name === "Northstar"), C = D.accounts.find(a => a.name === "Coastal");
+const tr = D.transfers.reduce((a, t) => a + t.value, 0);
+document.getElementById("kpis").innerHTML = [
+  ["#34C759", "Came in", L(S.money_in), `${S.lines_in} lines` + (tr ? `, plus the ${L(tr)} sweep` : "")],
+  ["#8E8E93", "Went out", L(S.money_out), `${S.lines_out} lines` + (tr ? `, not counting the sweep` : "")],
+  ["#FF3B30", "Needs a person", L(S.need), `${S.need_n} customer payments`],
+  ["#0071E3", "Cash at month end", L(S.closing), `started at ${L(S.opening)}`],
+].map(([c, l, v, s]) => `<div class="glass kpi"><div class="l"><i style="background:${c}"></i>${l}</div><div class="v">${v}</div><div class="s">${s}</div></div>`).join("");
+
+// ---------------- layout ----------------
+const svg = d3.select("#map");
+const ctx = document.createElement("canvas").getContext("2d");
+const tw = (t, f) => (ctx.font = f, ctx.measureText(t).width);
+const F1 = "650 13px -apple-system, Inter, sans-serif", F2 = "12px -apple-system, Inter, sans-serif";
+const pillW = (a, b) => Math.ceil(Math.max(tw(a, F1), tw(b || "", F2))) + 30;
+const X = {};
+const ROW = 40, CATH = 54, GAP = 20, TOPPAD = 34;
+let showAll = false;
+[...D.inflows, ...D.outflows].forEach((c, i) => { c.id = "g" + i; c.w = pillW(c.name, c.sub); c.items.forEach(it => it.w = pillW(it.label, it.sub)); });
+// columns sized from the real label widths, so nothing runs off the edge
+const maxW = (cats, f) => Math.max(...cats.flatMap(f), 0);
+const leafLW = maxW(D.inflows, c => c.items.map(i => i.w)), leafRW = maxW(D.outflows, c => c.items.map(i => i.w));
+const catLW = maxW(D.inflows, c => [c.w + 26]), catRW = maxW(D.outflows, c => [c.w + 26]);
+X.leafL = leafLW + 6; X.catL = X.leafL + 46 + catLW; X.cardL = X.catL + 128; X.cardR = X.cardL + 214;
+X.catR = X.cardR + 128; X.leafR = X.catR + catRW + 46; X.W = X.leafR + leafRW + 6;
+
+function sideLayout(cats) {
+  let y = 0;
+  cats.forEach(c => {
+    const open = showAll || c.open, rows = open ? c.items.length : 0;
+    const h = Math.max(CATH, rows * ROW);
+    c.cy = y + h / 2; c.isOpen = open;
+    c.items.forEach((it, i) => it.cy = open ? c.cy - rows * ROW / 2 + ROW / 2 + i * ROW : null);
+    y += h + GAP;
+  });
+  return y - GAP;
+}
+
+function render() {
+  svg.selectAll("*").remove();
+  const hIn = sideLayout(D.inflows), hOut = sideLayout(D.outflows);
+  const hN = 262, hC = 186, gapNC = 96, hMid = hN + gapNC + hC;
+  const H = Math.max(hIn, hOut, hMid) + TOPPAD + 24;
+  const off = h => TOPPAD + (H - TOPPAD - 24 - h) / 2;
+  const oIn = off(hIn), oOut = off(hOut), oMid = off(hMid);
+  D.inflows.forEach(c => { c.cy += oIn; c.items.forEach(it => it.cy != null && (it.cy += oIn)); });
+  D.outflows.forEach(c => { c.cy += oOut; c.items.forEach(it => it.cy != null && (it.cy += oOut)); });
+  const card = { Northstar: { y: oMid, h: hN }, Coastal: { y: oMid + hN + gapNC, h: hC } };
+  const par = svg.node().parentNode, cs = getComputedStyle(par);
+  const avail = (par.clientWidth || X.W) - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) - 6, k = Math.min(1, avail / X.W);
+  svg.attr("width", X.W * k).attr("height", H * k).attr("viewBox", [0, 0, X.W, H]);
+
+  const defs = svg.append("defs");
+  defs.append("filter").attr("id", "sh").attr("x", "-20%").attr("y", "-20%").attr("width", "140%").attr("height", "150%")
+    .append("feDropShadow").attr("dx", 0).attr("dy", 10).attr("stdDeviation", 12).attr("flood-color", "#102A5E").attr("flood-opacity", .16);
+  Object.entries(T).forEach(([k, v]) => {
+    ["in", "out"].forEach(dir => {
+      const g = defs.append("linearGradient").attr("id", `gr-${k}-${dir}`).attr("x1", "0%").attr("x2", "100%");
+      g.append("stop").attr("offset", "0%").attr("stop-color", dir === "in" ? v[1] : "#0071E3").attr("stop-opacity", dir === "in" ? .55 : .22);
+      g.append("stop").attr("offset", "100%").attr("stop-color", dir === "in" ? "#0071E3" : v[1]).attr("stop-opacity", dir === "in" ? .22 : .55);
+    });
+  });
+
+  // column headings
+  const heads = [[X.leafL, "end", "Each payment in"], [X.catL, "end", "Money in"], [(X.cardL + X.cardR) / 2, "middle", "Our accounts"],
+                 [X.catR, "start", "Money out"], [X.leafR, "start", "Each payment out"]];
+  svg.append("g").selectAll("text").data(heads).join("text").attr("class", "colhead").attr("x", d => d[0]).attr("y", 14)
+    .attr("text-anchor", d => d[1]).text(d => d[2]);
+
+  // ribbon scale: px per rupee, so each account's flows fit its card
+  const totals = {};
+  D.accounts.forEach(a => totals[a.name] = Math.max(a.money_in, a.money_out, 1));
+  const kpx = Math.min(...D.accounts.map(a => (card[a.name].h - 48) / totals[a.name]));
+  const ribbon = (x0, y0t, y0b, x1, y1t, y1b) => { const xm = (x0 + x1) / 2;
+    return `M${x0},${y0t}C${xm},${y0t} ${xm},${y1t} ${x1},${y1t}L${x1},${y1b}C${xm},${y1b} ${xm},${y0b} ${x0},${y0b}Z`; };
+  const gFlow = svg.append("g"), gLeafLink = svg.append("g"), gNode = svg.append("g");
+
+  function flows(cats, dir) {
+    const stack = {}; D.accounts.forEach(a => stack[a.name] = card[a.name].y + 30);
+    cats.forEach(c => {
+      const parts = Object.entries(c.by_account).filter(([, v]) => v > 0);
+      const widths = parts.map(([, v]) => Math.max(3, v * kpx));
+      const startTot = Math.min(widths.reduce((a, b) => a + b, 0), 34);
+      let s0 = c.cy - startTot / 2;
+      parts.forEach(([acct, v], i) => {
+        const w = widths[i], sw = startTot * w / widths.reduce((a, b) => a + b, 0);
+        const a0 = stack[acct]; stack[acct] += w + 3;
+        const d = dir === "in" ? ribbon(X.catL, s0, s0 + sw, X.cardL, a0, a0 + w) : ribbon(X.cardR, a0, a0 + w, X.catR, s0, s0 + sw);
+        gFlow.append("path").attr("d", d).attr("class", `flow dim f-${c.id}`).attr("data-tone", c.tone)
+          .attr("fill", `url(#gr-${c.tone}-${dir})`).attr("fill-opacity", .9)
+          .on("mouseenter", e => focus(c.id)).on("mouseleave", unfocus)
+          .on("mousemove", e => show(e, `<b>${esc(c.name)} ${dir === "in" ? "→" : "←"} ${acct}</b><br>${L(v)}`));
+        s0 += sw;
+      });
+    });
+  }
+  flows(D.inflows, "in"); flows(D.outflows, "out");
+
+  function pill(g, x, y, w, title, sub, tone, opts = {}) {
+    const t = T[tone] || T.gray;
+    g.append("rect").attr("x", x).attr("y", y - (opts.h || 46) / 2).attr("width", w).attr("height", opts.h || 46).attr("rx", 14)
+      .attr("fill", opts.solid ? t[1] : "#fff").attr("stroke", t[1]).attr("stroke-opacity", .55).attr("stroke-width", 1.2)
+      .attr("filter", opts.shadow ? "url(#sh)" : null);
+    if (!opts.solid) g.append("rect").attr("x", x).attr("y", y - (opts.h || 46) / 2).attr("width", w).attr("height", opts.h || 46).attr("rx", 14).attr("fill", t[2]);
+    g.append("text").attr("x", x + 15).attr("y", y - 3).attr("font-size", 13).attr("font-weight", 650).attr("fill", opts.solid ? "#fff" : t[0]).text(title);
+    if (sub) g.append("text").attr("x", x + 15).attr("y", y + 13).attr("font-size", 12).attr("fill", opts.solid ? "rgba(255,255,255,.88)" : "#6E6E73").text(sub);
+  }
+
+  function side(cats, dir) {
+    cats.forEach(c => {
+      const cx = dir === "in" ? X.catL - c.w : X.catR;
+      const g = gNode.append("g").attr("class", `dim hit f-${c.id}`).attr("data-tone", c.tone)
+        .on("click", () => { c.open = !c.isOpen; if (showAll) { showAll = false; document.getElementById("all").classList.remove("on"); D.inflows.concat(D.outflows).forEach(x => x.open = x === c ? c.open : x.isOpen); } render(); })
+        .on("mouseenter", () => focus(c.id)).on("mouseleave", unfocus)
+        .on("mousemove", e => show(e, `<b>${esc(c.name)}</b> · ${esc(c.sub)}<br><span class="k">${esc(c.blurb)}</span><br>` +
+          Object.entries(c.by_account).map(([a, v]) => `${a}: ${L(v)}`).join(" · ") + `<br><span class="k">Click to ${c.isOpen ? "close" : "open"}</span>`));
+      pill(g, cx, c.cy, c.w, c.name, c.sub, c.tone, { h: 50, shadow: true });
+      // count badge when closed
+      if (!c.isOpen) {
+        const bx = dir === "in" ? cx - 12 : cx + c.w + 12;
+        g.append("circle").attr("cx", bx).attr("cy", c.cy).attr("r", 12).attr("fill", (T[c.tone] || T.gray)[1]);
+        g.append("text").attr("x", bx).attr("y", c.cy + 4).attr("text-anchor", "middle").attr("font-size", 11).attr("font-weight", 700)
+          .attr("fill", "#fff").text(c.n);
+      }
+      if (!c.isOpen) return;
+      c.items.forEach(it => {
+        const lx = dir === "in" ? X.leafL - it.w : X.leafR;
+        const ex = dir === "in" ? X.leafL : X.leafR, sx = dir === "in" ? cx : cx + c.w, mx = (ex + sx) / 2;
+        gLeafLink.append("path").attr("class", `dim f-${c.id}`).attr("data-tone", it.tone).attr("fill", "none")
+          .attr("stroke", (T[it.tone] || T.gray)[1]).attr("stroke-opacity", .45).attr("stroke-width", 1.4)
+          .attr("d", `M${ex},${it.cy}C${mx},${it.cy} ${mx},${c.cy} ${sx},${c.cy}`);
+        const lg = gNode.append("g").attr("class", `dim hit f-${c.id}`).attr("data-tone", it.tone)
+          .on("mouseenter", () => focus(c.id)).on("mouseleave", unfocus)
+          .on("mousemove", e => { const d = it.detail || {};
+            show(e, `<b>${esc(it.label)}</b><br><span class="k">${esc(it.sub)}</span><br><span class="k">${esc(d.ref)}: ${esc(d.narration)}</span>` +
+              (d.why ? `<br>${esc(d.why)}` : "") + (d.todo && d.todo !== "None." && d.todo !== "None. Ready to post." ? `<br><span class="todo">What to do: ${esc(d.todo)}</span>` : "")); });
+        pill(lg, lx, it.cy, it.w, it.label, it.sub, it.tone, { h: 36 });
+      });
+    });
+  }
+  side(D.inflows, "in"); side(D.outflows, "out");
+
+  // account cards
+  D.accounts.forEach(a => {
+    const c = card[a.name], g = gNode.append("g");
+    g.append("rect").attr("x", X.cardL).attr("y", c.y).attr("width", X.cardR - X.cardL).attr("height", c.h).attr("rx", 22)
+      .attr("fill", "#fff").attr("stroke", "rgba(0,113,227,.28)").attr("stroke-width", 1.4).attr("filter", "url(#sh)");
+    g.append("rect").attr("x", X.cardL).attr("y", c.y).attr("width", X.cardR - X.cardL).attr("height", 6).attr("rx", 3).attr("fill", "#0071E3");
+    const tx = X.cardL + 18; let y = c.y + 34;
+    g.append("text").attr("x", tx).attr("y", y).attr("font-size", 18).attr("font-weight", 700).attr("letter-spacing", "-.02em").text(a.name);
+    g.append("text").attr("x", tx).attr("y", y += 18).attr("font-size", 12).attr("fill", "#6E6E73").text(a.role);
+    const rows = [["Opening", a.opening, "#1D1D1F", ""], ["Money in", a.money_in, "#1E7B34", "+"]];
+    if (a.transfer_in) rows.push(["From " + D.transfers.find(t => t.target === a.name).source, a.transfer_in, "#0060C7", "+"]);
+    if (a.money_out) rows.push(["Money out", a.money_out, "#5C5C61", "−"]);
+    if (a.transfer_out) rows.push(["To " + D.transfers.find(t => t.source === a.name).target, a.transfer_out, "#0060C7", "−"]);
+    y += 10;
+    rows.forEach(([l, v, col, sgn]) => { y += 22;
+      g.append("text").attr("x", tx).attr("y", y).attr("font-size", 12.5).attr("fill", "#6E6E73").text(l);
+      g.append("text").attr("x", X.cardR - 18).attr("y", y).attr("text-anchor", "end").attr("font-size", 13).attr("font-weight", 650)
+        .attr("fill", col).text(`${sgn}${L(v)}`); });
+    y += 14;
+    g.append("line").attr("x1", tx).attr("x2", X.cardR - 18).attr("y1", y).attr("y2", y).attr("stroke", "rgba(0,0,0,.08)");
+    y += 24;
+    g.append("text").attr("x", tx).attr("y", y).attr("font-size", 13).attr("font-weight", 650).text("Closing");
+    g.append("text").attr("x", X.cardR - 18).attr("y", y).attr("text-anchor", "end").attr("font-size", 17).attr("font-weight", 750)
+      .attr("fill", "#0071E3").text(L(a.closing));
+  });
+
+  // sweep between accounts
+  D.transfers.forEach(t => {
+    const a = card[t.source], b = card[t.target]; if (!a || !b) return;
+    const x = (X.cardL + X.cardR) / 2, y0 = a.y + a.h + 6, y1 = b.y - 8;
+    const g = gNode.append("g").attr("class", "hit").on("mousemove", e => show(e, `<b>Sweep ${t.source} → ${t.target}</b><br>${R(t.value)} on ${t.date} (${t.ref}). Our own money moving between our accounts: not income, not spending.`)).on("mouseleave", hide);
+    g.append("line").attr("x1", x).attr("x2", x).attr("y1", y0).attr("y2", y1 - 8).attr("stroke", "#0071E3").attr("stroke-width", 3).attr("stroke-dasharray", "2 6").attr("stroke-linecap", "round");
+    g.append("path").attr("d", `M${x - 8},${y1 - 12} L${x},${y1} L${x + 8},${y1 - 12}`).attr("fill", "none").attr("stroke", "#0071E3").attr("stroke-width", 3).attr("stroke-linecap", "round");
+    const label = `Sweep ${L(t.value)} · ${t.date}`, w = tw(label, F1) + 26, ly = (y0 + y1) / 2 - 4;
+    g.append("rect").attr("x", x - w / 2).attr("y", ly - 15).attr("width", w).attr("height", 30).attr("rx", 15).attr("fill", "#EAF3FF").attr("stroke", "rgba(0,113,227,.35)");
+    g.append("text").attr("x", x).attr("y", ly + 4.5).attr("text-anchor", "middle").attr("font-size", 13).attr("font-weight", 650).attr("fill", "#0060C7").text(label);
+  });
+}
+
+function focus(id) { const s = svg.node(); s.classList.add("focus"); s.querySelectorAll(".f-" + id).forEach(n => n.classList.add("on")); }
+function unfocus() { const s = svg.node(); s.classList.remove("focus"); s.querySelectorAll(".on").forEach(n => n.classList.remove("on")); hide(); }
+
+document.getElementById("all").onclick = e => { showAll = !showAll; e.target.classList.toggle("on", showAll);
+  e.target.textContent = showAll ? "Back to the summary" : "Show every transaction";
+  if (!showAll) [...D.inflows, ...D.outflows].forEach(c => c.open = ["Need a person", "Bounced cheque", "Suppliers", "Bounce & charges"].includes(c.name));
+  render(); };
+document.getElementById("attn").onclick = e => { const on = svg.node().classList.toggle("attn"); e.target.classList.toggle("on", on); };
+render();
+window.addEventListener("resize", () => render());
+</script>
+</body></html>

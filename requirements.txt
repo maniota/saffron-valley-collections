@@ -1,0 +1,5 @@
+# pinned to the versions tested (the page styling targets Streamlit 1.67's markup)
+streamlit==1.67.0
+pandas==3.1.2
+pdfplumber==0.11.11
+pytesseract==0.3.13
