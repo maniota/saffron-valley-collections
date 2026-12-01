@@ -174,10 +174,9 @@ section[data-testid="stSidebar"] {{ background: var(--sidebar-bg); backdrop-filt
   -webkit-backdrop-filter: blur(30px) saturate(180%); border-right: 1px solid var(--sidebar-line); }}
 section[data-testid="stSidebar"] > div {{ background: transparent; }}
 .stElementContainer:has(iframe[srcdoc*="stActiveTheme"]) {{ display: none; }}
-/* a visual's frame sizes itself to its content, and the box around it always follows the frame: never a fixed
-   height, which Streamlit would keep on the box when it reuses it for another element after a rerun */
-[data-testid="stElementContainer"]:has(> iframe) {{ height: auto !important; flex: 0 0 auto !important; }}
-[data-testid="stElementContainer"][style*="flex"] {{ height: auto !important; flex: 0 0 auto !important; }}
+/* a visual that sizes its own frame (it sets the frame's height) gets a box that follows the frame. Frames that
+   don't (the theme switch, the money map) keep Streamlit's own sizing. */
+[data-testid="stElementContainer"]:has(> iframe[style*="height"]) {{ height: auto !important; flex: 0 0 auto !important; }}
 /* page menu: app-style rows, the active page in the accent colour */
 [data-testid="stSidebarNav"] a {{ border-radius: 10px; padding: 6px 10px; margin: 1px 0; }}
 [data-testid="stSidebarNav"] a:hover {{ background: var(--quiet-hover); }}
@@ -352,6 +351,24 @@ THEME_JS = r"""(function () {
   };
 })();"""
 
+# Streamlit reuses an element's box, and its frame, for another element after a rerun (a tab moved, a warning gone).
+# A height a visual set must not outlive it: when a frame gets new content its height is forgotten (a visual that
+# sizes itself sets it again once loaded), and boxes left with a fixed height by an older version are cleared.
+SIZE_JS = r"""(function () {
+  if (window.__svSizeOn) return; window.__svSizeOn = 1;
+  const clean = () => document.querySelectorAll('[data-testid="stElementContainer"][style*="flex"]').forEach(b => {
+    b.style.height = ""; b.style.flex = ""; });
+  new MutationObserver(ms => { let any = false;
+    for (const m of ms) {
+      if (m.type === "attributes" && m.attributeName === "srcdoc" && m.target.tagName === "IFRAME") {
+        m.target.style.height = ""; m.target.removeAttribute("height"); }
+      else if (m.type === "childList") any = true; }
+    if (any) clean();
+  }).observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["srcdoc"] });
+  clean();
+})();"""
+
+
 # Scroll momentum, the way premium web apps feel: the wheel sets a target and the page eases towards it. Inner
 # scrollers (tables, the sidebar's editors, open menus) keep their own native scrolling, and so does anyone who
 # asks their system for less motion. Visuals (same-origin iframes) hand their wheel to the page too.
@@ -414,7 +431,7 @@ def remember_light_theme() -> None:
     does; after that, whatever the person picks (Light or Dark) is kept. Also installs the page scripts, once."""
     import streamlit.components.v1 as components
     import hashlib
-    code = THEME_JS + "\n" + SMOOTH_JS + "\n" + COUNT_UP_JS
+    code = THEME_JS + "\n" + SIZE_JS + "\n" + SMOOTH_JS + "\n" + COUNT_UP_JS
     ver = hashlib.sha1(code.encode()).hexdigest()[:10]  # a tab left open across an update picks up the new scripts
     page = """<script type="text/plain" id="svm">__CODE__</script>
 <script>
