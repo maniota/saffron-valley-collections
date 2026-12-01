@@ -1,0 +1,34 @@
+# Streamlit Community Cloud sleeps an app after 12 hours with no visitors. Every 4 hours this opens the app in a
+# headless browser, as a visitor would, and wakes it if it's asleep. It never signs in: no data is read or changed.
+name: Keep the app awake
+
+on:
+  schedule:
+    - cron: "17 */4 * * *"   # every 4 hours (GitHub may start it a little late)
+  workflow_dispatch:          # run it by hand from the Actions tab
+
+permissions:
+  contents: read
+
+jobs:
+  visit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install a headless browser
+        run: |
+          pip install playwright==1.65.2
+          python -m playwright install --with-deps chromium
+      - name: Visit the app
+        run: python scripts/keep_awake.py
+      - name: Keep the screenshot if it failed
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: keep-awake-failure
+          path: keep-awake-failure.png
+          if-no-files-found: ignore
