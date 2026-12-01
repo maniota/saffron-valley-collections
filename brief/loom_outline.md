@@ -14,8 +14,8 @@ Record on the deployed link, not localhost. Reload the page before you start so 
      lookalike domain, and the owner's call proves the debt, not the account. Show B-506 as "Pay after call-back"
      and the Pay-to column. Then add a verification row (a/c 4410) in the sidebar: B-506 moves into the run, paid to
      4410, and the tool flags that the master says 9921.
-     Paying Sharma too leaves Northstar at Rs 10.32 L: above the floor, but only Rs 32K of headroom. The app assumes no
-     other debits; add one in the sidebar (e.g. if November's Rs 38,210 electricity ACH repeats) and it shows the sweep needed.
+     The app assumes November's Rs 38,210 electricity debit repeats (Northstar statement row 5), so paying Sharma too would
+     leave Rs 9.94 L, Rs 6,159 under the floor: it suggests a Rs 2 L sweep from Coastal first. Set it in Settings to pay everyone.
    - I sent her the warning immediately, not in this video, because someone could pay the wrong account today.
 3. **2:30 to 4:45: The live app, Bank credits tab.** Start on the bar: Rs 23.47 L in 26 credits, mostly green, 17 matched
    automatically. Then the "6 to look at" list; hover a line to show the full reason and what to do. Walk through 3:
@@ -27,8 +27,8 @@ Record on the deployed link, not localhost. Reload the page before you start so 
    Rs 11.78 L, and the bridge from the team's 15.4 L (open "Why this isn't Rs 15.4 lakh"): Coastal receipts and the
    last three days aren't in Tally. Then Stop supply: the stop line. Vidarbha is 6 days past it (stop), Metro 4 past
    (escalate, it's a key account), everyone else has days to go.
-5. **6:00 to 7:15: Friday run.** The waterfall: Northstar Rs 18.61 L steps down to Rs 11.96 L, above the red Rs 10 L
-   line. Paying Sharma too leaves Rs 10.32 L, still above it; no sweep needed. Four to pay, Sharma after
+5. **6:00 to 7:15: Friday run.** The waterfall: Northstar Rs 18.61 L steps down to Rs 11.58 L, above the red Rs 10 L
+   line, after the assumed Rs 38,210 electricity debit (Rs 11.58 L). Paying Sharma too needs the Rs 2 L Coastal sweep. Four to pay, Sharma after
    call-back, four excluded (two already paid, one duplicate, one unapproved).
 6. **7:15 to 8:45: DSO.** Collections alone get to about 37, because Rs 6.24 L of November invoices aren't due until
    January. Then open the discount calculator. 1% early settlement from Metro, Kaveri and Nandi costs about Rs 6,000 and

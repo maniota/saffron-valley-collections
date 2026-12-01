@@ -136,8 +136,9 @@ def payrun(o) -> dict:
     steps = [dict(label=f"Northstar on {cash['opening_date']:%d %b}", kind="total", value=cash["opening"])]
     if cash.get("sweep"):
         steps.append(dict(label="Sweep from Coastal", kind="up", value=cash["sweep"], note="planned"))
-    if cash["expected_outflows"]:
-        steps.append(dict(label="Electricity (estimate)", kind="down", value=cash["expected_outflows"], note="expected debit"))
+    for it in cash.get("expected_items", []):
+        steps.append(dict(label=short(it["description"], 20), kind="down", value=it["amount"],
+                          note="assumed, as Nov" if "november" in it["basis"].lower() else "expected debit"))
     for r in p[p.action == "Pay"].sort_values("priority").itertuples():
         note = "MSME" if r.msme.startswith("Yes") else ""
         if r.discount:

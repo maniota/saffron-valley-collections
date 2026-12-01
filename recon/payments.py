@@ -189,12 +189,16 @@ def payment_run(inputs, vend_ov: pd.DataFrame, outflows: pd.DataFrame, settings:
     opening = float(ns.iloc[-1].balance) if len(ns) else 0.0
     opening_date = ns.iloc[-1].date if len(ns) else as_of
     exp = outflows.copy()
-    exp_total = 0.0
-    if len(exp):  # only debits someone added (sidebar or expected_outflows.csv); none are assumed
+    exp_total, exp_items = 0.0, []
+    if len(exp):  # debits listed in expected_outflows.csv or the sidebar, each with the basis it was taken from
         exp["date"] = exp["date"].map(lambda d: to_date(d) if str(d).strip() else None)
         exp["amount"] = exp["amount"].map(lambda x: amt(x) if str(x).strip() else 0.0)  # "38,210" and "₹38,210" both work
         exp = exp[exp.date.notna() & (exp.amount > 0)]
-        exp_total = exp[(exp.date > opening_date) & (exp.date <= run_date)].amount.sum()
+        due = exp[(exp.date > opening_date) & (exp.date <= run_date)]
+        exp_total = due.amount.sum()
+        exp_items = [dict(date=r.date, description=str(getattr(r, "description", "") or "Other debit").strip(),
+                          amount=float(r.amount), basis=str(getattr(r, "basis", "") or "").strip())
+                     for r in due.itertuples()]
     sweep = min(float(settings.get("sweep", 0) or 0), float(bank[bank.bank == "Coastal"].iloc[-1].balance)
                 if (bank.bank == "Coastal").any() else 0.0)
     bal = opening - exp_total + sweep
@@ -210,12 +214,16 @@ def payment_run(inputs, vend_ov: pd.DataFrame, outflows: pd.DataFrame, settings:
     hold_due_now = df[df.action == "Pay after call-back"].pay_amount.sum()
     coastal = bank[bank.bank == "Coastal"]
     cash = dict(
-        opening=opening, opening_date=opening_date, expected_outflows=exp_total, sweep=sweep, pay_total=df[df.action == "Pay"].pay_amount.sum(),
+        opening=opening, opening_date=opening_date, expected_outflows=exp_total, expected_items=exp_items, sweep=sweep,
+        pay_total=df[df.action == "Pay"].pay_amount.sum(),
         discount_total=df[df.action == "Pay"].discount.sum(), closing=bal, floor=floor, headroom=bal - floor,
         holds_due_now=hold_due_now, closing_if_holds_released=bal - hold_due_now,
         coastal_balance=(float(coastal.iloc[-1].balance) if len(coastal) else 0.0) - sweep,
     )
-    shortfall = floor - cash["closing_if_holds_released"]
+    deferred = df[df.action == "Defer (cash floor)"].pay_amount.sum()
+    cash["deferred_total"] = deferred
+    # short of the floor if the call-back bills are paid, or by what the deferred bills need beyond the headroom
+    shortfall = max(floor - cash["closing_if_holds_released"], (deferred - (bal - floor)) if deferred else 0.0)
     cash["sweep_needed"] = max(0.0, shortfall)
     # suggestion: cover the shortfall plus a Rs 1 L buffer, rounded up to the next lakh
     cash["sweep_suggested"] = (-(-(cash["sweep_needed"] + 100000) // 100000) * 100000) if shortfall > 0 else 0.0

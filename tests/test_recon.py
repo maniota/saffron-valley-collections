@@ -124,7 +124,15 @@ def test_sharma_released_only_to_verified_account():
     assert p.loc["B-506", "action"] == "Pay" and "4410" in p.loc["B-506", "pay_to"]
     assert "NOT the master" in p.loc["B-506", "checks"]          # master still says 9921: correct it
     assert (p[p.action == "Pay"].northstar_after.astype(float) >= 1000000).all()
-    assert p.loc["B-515", "action"] == "Pay"                     # Kisan's discount kept, no sweep needed
+    # with November's electricity repeated, paying Sharma too would breach the floor: the lowest-priority bill waits
+    assert p.loc["B-515", "action"] == "Defer (cash floor)"
+    # ...until the suggested Rs 2 L sweep from Coastal is planned, and then Kisan's discount is kept
+    assert round(o2.cash["sweep_needed"]) == 6159 and o2.cash["sweep_suggested"] == 200000
+    o3 = compute(default_files(), settings=dict(s, sweep=o2.cash["sweep_suggested"]),
+                 overrides={"vendor_bank_verifications.csv": ver})
+    p3 = o3.payment_run.set_index("bill_no")
+    assert p3.loc["B-515", "action"] == "Pay" and p3.loc["B-506", "action"] == "Pay"
+    assert (p3[p3.action == "Pay"].northstar_after.astype(float) >= 1000000).all()
 
 
 def test_dso_discount_scenarios(o):
@@ -253,9 +261,22 @@ def test_problem_list_is_one_plain_line_each(o):
     assert all(len(r["what"]) <= 80 for r in p["rows"])          # short enough to read at a glance
 
 
-def test_no_debits_are_assumed(o):
-    """Nothing in the brief or the data says what leaves Northstar before Friday, so nothing is assumed."""
-    assert o.cash["expected_outflows"] == 0
+def test_electricity_is_assumed_from_november(o):
+    """November's MSEDCL debit (Northstar statement row 5, Rs 38,210) is assumed to repeat before Friday, with its
+    source written down. Paying Sharma as well would then take Northstar just under the floor, so a sweep is suggested."""
+    assert o.cash["expected_outflows"] == 38210
+    item = o.cash["expected_items"][0]
+    assert item["description"] == "Electricity (MSEDCL)" and "row 5" in item["basis"] and "NSB-D003" in item["basis"]
+    assert round(o.cash["closing"]) == 1157841 and round(o.cash["closing_if_holds_released"]) == 993841
+    assert round(o.cash["sweep_needed"]) == 6159 and o.cash["sweep_suggested"] == 200000
+
+
+def test_deleting_the_assumed_debit_restores_the_balance():
+    import pandas as pd
+    from recon.pipeline import compute, default_files, read_settings
+    none = pd.DataFrame(columns=["date", "description", "amount", "basis"])
+    o = compute(default_files(), read_settings(), overrides={"expected_outflows.csv": none})
+    assert o.cash["expected_outflows"] == 0 and o.cash["expected_items"] == []
     assert round(o.cash["closing"]) == 1196051 and round(o.cash["closing_if_holds_released"]) == 1032051
     assert o.cash["sweep_needed"] == 0
 
@@ -280,7 +301,7 @@ def test_offer_cash_into_northstar(o):
     half = dso_plan.early_cash(o, dso_plan.Offer(who="none", settle={c: 1.0 for c in codes}, settle_uptake=0.5))
     assert abs(half["Northstar"] - early["Northstar"] / 2) < 1
     steps = viz.offer_cash(o, full)["steps"]
-    assert round(steps[0]["value"]) == 1032051 and round(steps[-1]["value"]) == 1032051 + 617463
+    assert round(steps[0]["value"]) == 993841 and round(steps[-1]["value"]) == 993841 + 617463
 
 
 def test_outreach_schedule_steps(o):

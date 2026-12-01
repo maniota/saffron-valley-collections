@@ -85,7 +85,8 @@ with st.sidebar:
                "for the change).")
     verifs = st.data_editor(pd.read_csv(ROOT / "data/config/vendor_bank_verifications.csv", dtype=str),
                             num_rows="dynamic", width="stretch", hide_index=True, key="verifs")
-    st.caption("Other debits due from Northstar before the run. None are assumed: add only ones you know about.")
+    st.caption("Other debits due from Northstar before the run. One is assumed: electricity, ₹38,210, the same as "
+               "November's MSEDCL debit (Northstar current account statement, row 5). Edit or delete it, or add others.")
     outflows = st.data_editor(pd.read_csv(ROOT / "data/config/expected_outflows.csv", dtype=str),
                               num_rows="dynamic", width="stretch", hide_index=True, key="outflows",
                               column_config={"date": st.column_config.TextColumn("Date (YYYY-MM-DD)"),
@@ -435,8 +436,9 @@ def page_payrun():
     n_pay = int((pr.action == "Pay").sum())
     ui.cards([
         dict(label=f"Northstar on {cash['opening_date']:%d %b}", value=lakh_num(cash["opening"]), unit="L",
-             sub=(f"Less {rs(cash['expected_outflows'])} of debits you added before the run" if cash["expected_outflows"]
-                  else "No other debits assumed before the run (add any you know of in the sidebar)")),
+             sub=("Less " + ", ".join(f"{rs(it['amount'])} {it['description'][:1].lower() + it['description'][1:]}" for it in cash["expected_items"])
+                  + " expected before the run" if cash["expected_outflows"]
+                  else "No other debits expected before the run (add any you know of in the sidebar)")),
         dict(label="Release in this run", value=lakh_num(cash["pay_total"]), unit="L", dot="green",
              sub=f"{n_pay} bills · saves {rs(cash['discount_total'])} in discounts"),
         dict(label="Northstar after run", value=lakh_num(cash["closing"]), unit="L", tone="accent",
@@ -447,10 +449,17 @@ def page_payrun():
                   else f"Above the floor{' after the ₹' + inr(cash['sweep']) + ' sweep' if cash['sweep'] else ''}")),
     ])
     if cash["sweep_needed"] > 0:
-        st.warning(f"Paying the call-back bill(s) would take Northstar ₹{inr(round(cash['sweep_needed']))} below the floor "
-                   f"(after the expected ₹{inr(cash['expected_outflows'])} of other debits). Coastal holds "
+        what = ("the call-back bill(s)" if cash["holds_due_now"] else
+                "every bill (" + ", ".join(pr[pr.action == "Defer (cash floor)"].bill_no) + " is deferred until then)")
+        st.warning(f"Paying {what} would take Northstar ₹{inr(round(cash['sweep_needed']))} below the floor "
+                   f"(after the expected ₹{inr(cash['expected_outflows'])} of "
+                   f"{', '.join(it['description'][:1].lower() + it['description'][1:] for it in cash['expected_items']) or 'other debits'}). Coastal holds "
                    f"{lakh(cash['coastal_balance'])}: sweep {lakh(cash['sweep_suggested'])} back to Northstar before Friday "
-                   f"(Settings → planned sweep) and pay Sharma today once the call-back confirms the account.")
+                   f"(Settings → planned sweep)"
+                   + (" and pay Sharma today once the call-back confirms the account." if cash["holds_due_now"]
+                      else ", so every bill, Kisan's discount included, is paid on time."))
+    for it in cash["expected_items"]:
+        st.caption(f"**{it['description']}, {rs(it['amount'])} on {it['date']:%d %b}:** {it['basis'] or 'added in the sidebar'}")
     show_viz(viz.payrun(o), 580)
     v = pr.copy()
     v["reason"] = v.reason.map(cur)
