@@ -82,11 +82,21 @@ def test_payment_run(o):
 
 
 def test_never_moves_money():
-    """Static guarantee: no code path can call a payment API or write to Tally."""
+    """Static guarantee: no code path can call a payment API, write to Tally, or send anything anywhere.
+    The whole app is scanned: the Streamlit page, the styling, every module and the two visual pages."""
     import pathlib
     import re
-    src = "\n".join(p.read_text() for p in pathlib.Path(__file__).resolve().parent.parent.glob("recon/*.py"))
-    assert not re.search(r"requests\.post|urlopen\([^)]*data=|method=.POST|tally.*(?:post|import)\(", src, re.I)
+    root = pathlib.Path(__file__).resolve().parent.parent
+    files = [root / "app.py", root / "ui.py", *root.glob("recon/*.py"), *root.glob("recon/*.html")]
+    src = "\n".join(p.read_text() for p in files)
+    assert not re.search(r"requests\.|httpx|http\.client|smtplib|socket\.|urlopen\([^)]*data=|method\s*[=:]\s*['\"]?POST"
+                         r"|fetch\(|XMLHttpRequest|sendBeacon|tally.*(?:post|import)\(", src, re.I)
+    # the only network call is the read-only GET of the shared Drive folder, and it sends no body
+    calls = [p.name for p in files if "urlopen(" in p.read_text()]
+    assert calls == ["sources.py"]
+    assert "data=" not in (root / "recon/sources.py").read_text()
+    # nothing is written to disk: CSVs go to in-memory buffers or the browser's download button
+    assert not re.search(r"open\([^)]*['\"][wa]b?['\"]|write_text\(|write_bytes\(|to_csv\(['\"/]", src)
 
 
 def test_cn_approval_by_email_is_data(o):
