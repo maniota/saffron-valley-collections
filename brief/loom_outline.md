@@ -22,6 +22,9 @@ Record on the deployed link, not localhost. Reload the page before you start so 
    - Patil paying INV-1012 twice
    - Ganesh paying Rs 55,020 against a branch invoice that says Rs 57,020 (the invoice is mis-totalled)
    Then show "no code edits": add a row in the extra-bank-lines table and watch the numbers move.
+   Then 20 seconds on **Post to Tally**: "She asked me to post receipts into Tally. The rule says never post, so the
+   app prepares 20 balanced entries and an import file, and lists what to enter in Tally first (two branch invoices and
+   CN-0042). The 5 that need a person start unticked. Her accountant checks and imports; the app never touches Tally."
 4. **4:45 to 6:00: Who owes what.** The bars: Metro is the big one, and Patil's grey bar is money we hold for them.
    Rs 11.78 L, and the bridge from the team's 15.4 L (open "Why this isn't Rs 15.4 lakh"): Coastal receipts and the
    last three days aren't in Tally. Then Stop supply: the stop line. Vidarbha is 6 days past it (stop), Metro 4 past
