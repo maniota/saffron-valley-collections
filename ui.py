@@ -174,6 +174,10 @@ section[data-testid="stSidebar"] {{ background: var(--sidebar-bg); backdrop-filt
   -webkit-backdrop-filter: blur(30px) saturate(180%); border-right: 1px solid var(--sidebar-line); }}
 section[data-testid="stSidebar"] > div {{ background: transparent; }}
 .stElementContainer:has(iframe[srcdoc*="stActiveTheme"]) {{ display: none; }}
+/* a visual's frame sizes itself to its content, and the box around it always follows the frame: never a fixed
+   height, which Streamlit would keep on the box when it reuses it for another element after a rerun */
+[data-testid="stElementContainer"]:has(> iframe) {{ height: auto !important; flex: 0 0 auto !important; }}
+[data-testid="stElementContainer"][style*="flex"] {{ height: auto !important; flex: 0 0 auto !important; }}
 /* page menu: app-style rows, the active page in the accent colour */
 [data-testid="stSidebarNav"] a {{ border-radius: 10px; padding: 6px 10px; margin: 1px 0; }}
 [data-testid="stSidebarNav"] a:hover {{ background: var(--quiet-hover); }}

@@ -197,7 +197,7 @@ function fit() {  // the day list is as tall as the month beside it and scrolls 
   sd.style.height = matchMedia("(max-width: 860px)").matches ? "420px" : left.offsetHeight + "px";
   try { const f = window.frameElement, h = Math.ceil(document.documentElement.getBoundingClientRect().height) + 2;
     if (f && Math.abs(f.offsetHeight - h) > 2) { f.style.height = h + "px"; f.setAttribute("height", h);
-      const box = f.closest('[data-testid="stElementContainer"]'); if (box) { box.style.height = h + "px"; box.style.flex = "0 0 " + h + "px"; } } } catch (e) {}
+      const box = f.closest('[data-testid="stElementContainer"]'); if (box) { box.style.height = ""; box.style.flex = ""; }  /* the box follows the frame (app CSS) */ } } catch (e) {}
 }
 addEventListener("resize", fit);
 summary(); month(); side(); fit();
