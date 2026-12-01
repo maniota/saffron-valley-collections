@@ -283,6 +283,22 @@ LOADER_CSS = """<style>
 LOAD_STEPS = ["Read the Drive folder", "Match bank credits", "Build the views"]
 
 
+def updating(slot) -> None:
+    """After the first load: no overlay, just a small pill in the corner that appears only if an update (a Drive
+    re-read, say) takes longer than a moment. It takes no space, so the page doesn't move."""
+    slot.markdown("<style>@keyframes svUp { from { opacity: 0; transform: translateY(-6px); } }"
+                  ".sv-upd { position: fixed; top: 64px; right: 22px; z-index: 1000; padding: 7px 14px 7px 12px;"
+                  " border-radius: 980px; font-size: 12.5px; font-weight: 600; color: #1D1D1F;"
+                  " background: rgba(255,255,255,.86); box-shadow: 0 6px 20px -8px rgba(16,42,94,.35), inset 0 0 0 .5px rgba(0,0,0,.08);"
+                  " -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px);"
+                  " animation: svUp .3s cubic-bezier(.32,.72,0,1) 1s backwards; }"
+                  ".sv-upd i { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: #0071E3;"
+                  " margin-right: 8px; vertical-align: 1px; animation: svPulse 1.2s ease-in-out infinite; }"
+                  "@keyframes svPulse { 0%, 100% { opacity: .35; } 50% { opacity: 1; } }"
+                  "@media (prefers-reduced-motion: reduce) { .sv-upd, .sv-upd i { animation: none; } }</style>"
+                  "<div class='sv-upd'><i></i>Updating…</div>", unsafe_allow_html=True)
+
+
 def loading(slot, step: int, title: str, sub: str, first: bool = True) -> None:
     """Full-screen loading overlay in `slot` (an st.empty()). It fades in only after 0.35 s, so a quick
     rerun never flashes it; later steps of the same load show at once."""

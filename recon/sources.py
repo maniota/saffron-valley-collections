@@ -42,16 +42,20 @@ def list_folder(fid: str) -> list[tuple[str, str]]:
 
 
 def drive_files(url_or_id: str, folder_name: str = "", depth: int = 0) -> list[RawFile]:
+    """Every CSV and PDF in the folder (and up to two levels of sub-folders), downloaded side by side so a refresh
+    takes about one round trip instead of one per file. Results keep the folder's own order."""
+    from concurrent.futures import ThreadPoolExecutor
     fid = folder_id(url_or_id)
+    entries = [(i, n) for i, n in list_folder(fid) if DRIVE_ID.fullmatch(i)]
+    subs = [(i, n) for i, n in entries if "." not in n and depth < 2]           # Drive folders have no extension
+    docs = [(i, n) for i, n in entries if "." in n and n.lower().endswith((".csv", ".pdf"))]
+    with ThreadPoolExecutor(max_workers=8) as ex:
+        data = dict(zip(docs, ex.map(lambda e: _get(f"https://drive.google.com/uc?export=download&id={e[0]}"), docs), strict=True))
+        inner = dict(zip(subs, ex.map(lambda e: drive_files(e[0], e[1], depth + 1), subs), strict=True))
     out = []
-    for file_id, name in list_folder(fid):
-        if not DRIVE_ID.fullmatch(file_id):
-            continue
-        if "." not in name and depth < 2:  # sub-folder (Drive folders have no extension)
-            out += drive_files(file_id, name, depth + 1)
-            continue
-        if not name.lower().endswith((".csv", ".pdf")):
-            continue
-        data = _get(f"https://drive.google.com/uc?export=download&id={file_id}")
-        out.append(RawFile(name, data, folder_name, "Google Drive"))
+    for e in entries:
+        if e in inner:
+            out += inner[e]
+        elif e in data:
+            out.append(RawFile(e[1], data[e], folder_name, "Google Drive"))
     return out

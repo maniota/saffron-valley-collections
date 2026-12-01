@@ -64,7 +64,8 @@ def fetch_drive(url: str, nonce: int):
 with st.sidebar:
     st.header("Inputs")
     mode = st.radio("Source", ["Google Drive folder (live)", "Bundled copy (as received 1 Dec)"], index=0,
-                    help="Live mode re-reads the shared folder every 5 minutes or when you press Refresh.")
+                    help="Live mode re-reads the shared folder when you press Refresh, or on your next click once 5 minutes have "
+                         "passed. Nothing refreshes on a timer.")
     folder = st.text_input("Drive folder link", DEFAULT_FOLDER, disabled=mode.startswith("Bundled"))
     if "nonce" not in st.session_state:
         st.session_state.nonce = 0
@@ -104,11 +105,15 @@ with st.sidebar:
 # ---------------------------------------------------------------- gather files
 source_note = ""
 files: list[RawFile] = []
-loader = st.empty()  # full-screen overlay while the folder is read and the numbers are built
+loader = st.empty()  # the full-screen overlay on the first load; later updates happen behind the page
+first_load = not st.session_state.get("loaded_once")
+if not first_load:
+    ui.updating(loader)  # a small corner pill, only if an update takes more than a moment
 shown = False
 if mode.startswith("Google"):
-    ui.loading(loader, 0, "Reading the Drive folder", "Fetching the latest bank statements, invoices and masters")
-    shown = True
+    if first_load:
+        ui.loading(loader, 0, "Reading the Drive folder", "Fetching the latest bank statements, invoices and masters")
+        shown = True
     try:
         raw, when = fetch_drive(folder, st.session_state.nonce)
         files = [RawFile(*r) for r in raw]
@@ -130,8 +135,9 @@ for u in uploads or []:
     files.append(RawFile(u.name, u.getvalue(), "nagpur_branch_invoices" if role == "branch_invoice" else "", "upload"))
     source_note += f" + upload {u.name}"
 
-ui.loading(loader, 1, "Matching bank credits to invoices",
-           f"{len(files)} files · scanned invoices are read once, then remembered", first=not shown)
+if first_load:
+    ui.loading(loader, 1, "Matching bank credits to invoices",
+               f"{len(files)} files · scanned invoices are read once, then remembered", first=not shown)
 overrides = {"credit_note_approvals.csv": cn_appr.dropna(how="all").fillna(""),
              "vendor_bank_verifications.csv": verifs.dropna(how="all").fillna(""),
              "expected_outflows.csv": outflows.dropna(how="all").fillna("")}
@@ -148,6 +154,7 @@ except Exception as e:  # one bad file shouldn't take the page down: fall back t
         st.error(f"Couldn't process the inputs: {e}")
         st.stop()
 loader.empty()
+st.session_state.loaded_once = True
 
 m, age, cs, d, pr, cash = o.matches, o.ageing, o.customers, o.dso, o.payment_run, o.cash
 as_of = s["as_of"]
