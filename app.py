@@ -23,7 +23,7 @@ DEFAULT_FOLDER = "https://drive.google.com/drive/folders/14PJncIOVyD0EqY2-jYVCex
 SINGLE_ROLES = {"sales_register", "customers", "credit_notes", "vendors", "bills"}
 
 st.set_page_config(page_title="Saffron Valley: collections & receivables", layout="wide",
-                   initial_sidebar_state="expanded", page_icon="₹")
+                   initial_sidebar_state="collapsed", page_icon="₹")
 ui.inject()
 user = auth.gate(st, ui)  # sign-in screen; nothing below runs (and no data is read) until someone signs in
 
@@ -55,12 +55,6 @@ def fetch_drive(url: str, nonce: int):
 
 # ---------------------------------------------------------------- sidebar: inputs
 with st.sidebar:
-    c_who, c_out = st.columns([1.5, 1], vertical_alignment="center")
-    c_who.caption(f"Signed in as **{user}**")
-    if c_out.button("Sign out", type="tertiary", icon=":material/logout:"):
-        for k in ("auth_user", "auth_fails", "auth_locked_until"):
-            st.session_state.pop(k, None)
-        st.rerun()
     st.header("Inputs")
     mode = st.radio("Source", ["Google Drive folder (live)", "Bundled copy (as received 1 Dec)"], index=0,
                     help="Live mode re-reads the shared folder every 5 minutes or when you press Refresh.")
@@ -145,6 +139,13 @@ m, age, cs, d, pr, cash = o.matches, o.ageing, o.customers, o.dso, o.payment_run
 as_of = s["as_of"]
 
 # ---------------------------------------------------------------- header
+_, c_who, c_out = st.columns([6, 1.6, 0.9], vertical_alignment="center")
+c_who.markdown(f"<div style='text-align:right;font-size:13px;color:#6E6E73'>Signed in as <b>{user}</b></div>",
+               unsafe_allow_html=True)
+if c_out.button("Sign out", type="tertiary", icon=":material/logout:"):
+    for k in ("auth_user", "auth_fails", "auth_locked_until"):
+        st.session_state.pop(k, None)
+    st.rerun()
 ui.hero("Saffron Valley Foods · Finance", "November collections & receivables",
         f"Data: {source_note} · Receivables as of {as_of:%d %b %Y} · Inputs, uploads and settings are in the sidebar")
 
@@ -183,7 +184,6 @@ def show_viz(data: dict, height: int) -> None:
 
 # ---------------------------------------------------------------- 1. bank credits
 def page_bank_credits():
-    overview_cards()
     st.subheader("Every November bank credit")
     show_viz(viz.credits(o), 520)
     order = ["Needs a person", "Bounced - reversed", "Matched - difference explained", "Matched", "Not a customer receipt"]
@@ -415,7 +415,7 @@ def page_dso():
 # ---------------------------------------------------------------- 6. issues
 def page_issues():
     st.subheader("Problems found in the data")
-    show_viz(viz.problems(o), 1200)
+    show_viz(viz.problem_rows(o), 760)
     iss = pd.DataFrame(o.inputs.issues)
     if len(iss):
         st.markdown("**Every problem found in the files**")
@@ -448,16 +448,11 @@ def page_money_map():
     components.html(page, height=int(svg_h * 0.95) + 260, scrolling=True)
 
 
-# ---------------------------------------------------------------- navigation (left sidebar, drag its edge to resize)
-PAGES = [
-    st.Page(page_bank_credits, title="Bank credits", icon=":material/account_balance:", url_path="bank-credits", default=True),
-    st.Page(page_tally, title="Post to Tally", icon=":material/upload_file:", url_path="post-to-tally"),
-    st.Page(page_owed, title="Who owes what", icon=":material/groups:", url_path="who-owes-what"),
-    st.Page(page_stop, title="Stop supply?", icon=":material/block:", url_path="stop-supply"),
-    st.Page(page_payrun, title="Friday payment run", icon=":material/payments:", url_path="payment-run"),
-    st.Page(page_dso, title="DSO target", icon=":material/trending_down:", url_path="dso-target"),
-    st.Page(page_issues, title="Data problems", icon=":material/report:", url_path="data-problems"),
-    st.Page(page_downloads, title="Downloads", icon=":material/download:", url_path="downloads"),
-    st.Page(page_money_map, title="Money map", icon=":material/account_tree:", url_path="money-map"),
-]
-st.navigation(PAGES, position="sidebar").run()
+# ---------------------------------------------------------------- tabs along the top
+overview_cards()
+TABS = [("Bank credits", page_bank_credits), ("Post to Tally", page_tally), ("Who owes what", page_owed),
+        ("Stop supply?", page_stop), ("Friday payment run", page_payrun), ("DSO target", page_dso),
+        ("Data problems", page_issues), ("Downloads", page_downloads), ("Money map", page_money_map)]
+for tab, (_, render) in zip(st.tabs([name for name, _ in TABS]), TABS):
+    with tab:
+        render()

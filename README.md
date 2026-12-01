@@ -81,7 +81,8 @@ tests/test_recon.py    expected results on this dataset
 
 The link is public, but the app asks for a username and password before it reads any data. Users are kept in
 Streamlit **Secrets** (never in this repo) as salted PBKDF2 hashes, checked in constant time; after 5 wrong tries a
-browser session waits 60 seconds. With no user configured the app stays locked. To add one:
+browser session waits 60 seconds. With no user configured the app stays locked. There are two users: `admin`
+(the owner) and `reviewer` (shared with the reviewers); both see the whole app. To add or change one:
 
 ```bash
 python scripts/hash_password.py reviewer      # prompts for the password, prints the [auth.users] line

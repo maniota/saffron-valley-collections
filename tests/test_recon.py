@@ -240,3 +240,13 @@ def test_problem_board_pictures_each_problem(o):
     late = next(c for c in cards if c["kind"] == "late")
     assert late["rows"][0]["name"].startswith("Vidarbha") and late["rows"][0]["days"] == 36
     assert all(c["title"] and c["group"] in {"twice", "wrong", "late", "check"} for c in cards)
+
+
+def test_problem_list_is_one_plain_line_each(o):
+    from recon import viz
+    p = viz.problem_rows(o)
+    assert p["total"] == len(p["rows"]) == 19                     # 14 problems + 5 late payers, one line each
+    lines = {(r["who"], r["what"]) for r in p["rows"]}
+    assert ("Patil & Sons", "Paid INV-1012 twice (06 Nov and 20 Nov)") in lines
+    assert ("Vidarbha Trading Co", "INV-1011 is 36 days late (past the stop line)") in lines
+    assert all(len(r["what"]) <= 80 for r in p["rows"])          # short enough to read at a glance

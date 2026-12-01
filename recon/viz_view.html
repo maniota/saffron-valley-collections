@@ -41,47 +41,12 @@
   .row .a { font-weight:700; font-variant-numeric:tabular-nums; text-align:right; } .row .n { font-weight:600; }
   .row .i { color:#3A3A3C; }
 
-  /* data problems board */
-  .pgrp { margin: 18px 0 8px; display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
-  .pgrp .t { font-size: 15px; font-weight: 700; letter-spacing: -.01em; } .pgrp .s { font-size: 12.5px; color: var(--ink2); }
-  .pgrid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); align-items: stretch; }
-  .pcard { position: relative; display: flex; flex-direction: column; gap: 10px; padding: 14px 16px 13px; border-radius: 18px;
-    background: rgba(255,255,255,.82); border: 1px solid rgba(0,0,0,.06); box-shadow: 0 10px 26px -18px rgba(16,42,94,.3); overflow: hidden; }
-  .pcard::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 4px; background: var(--c); }
-  .pcard .hd { display: flex; justify-content: space-between; gap: 8px; align-items: flex-start; }
-  .pcard .ti { font-size: 14px; font-weight: 700; line-height: 1.3; }
-  .pcard .wh { font-size: 12.5px; color: var(--ink2); margin-top: 2px; }
-  .sev { flex: none; font-size: 11px; font-weight: 700; padding: 3px 9px; border-radius: 980px; background: var(--t); color: var(--k); }
-  .pic { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 10px; border-radius: 14px; background: rgba(118,118,128,.06); min-height: 64px; }
-  .doc { position: relative; padding: 8px 12px 8px 10px; border-radius: 6px 12px 6px 6px; background: #fff; border: 1px solid rgba(0,0,0,.12);
-    font-size: 12.5px; font-weight: 700; min-width: 88px; box-shadow: 0 2px 6px rgba(0,0,0,.05); }
-  .doc small { display: block; font-weight: 500; color: var(--ink2); font-size: 11px; margin-top: 2px; }
-  .doc.bad { border-color: #FF3B30; background: #FFF4F3; } .doc.good { border-color: #34C759; background: #F2FBF4; }
-  .doc.ghost { opacity: .55; border-style: dashed; }
-  .stamp { position: absolute; top: -8px; right: -8px; font-size: 10px; font-weight: 800; padding: 2px 7px; border-radius: 980px; color: #fff; background: var(--c, #FF3B30); }
-  .arrow { font-size: 18px; color: var(--ink3); }
-  .eq { display: grid; grid-template-columns: auto auto; gap: 2px 14px; font-size: 13px; font-variant-numeric: tabular-nums; }
-  .eq b { text-align: right; } .eq .line { grid-column: 1 / -1; border-top: 1.5px solid var(--ink); margin: 2px 0; }
-  .eq .bad { color: #C4000F; } .eq s { color: #C4000F; }
-  .series { display: flex; gap: 6px; flex-wrap: wrap; }
-  .series span { font-size: 11.5px; font-weight: 700; padding: 6px 8px; border-radius: 8px; background: #fff; border: 1px solid rgba(0,0,0,.12); }
-  .series span.miss { border: 1.5px dashed #FF3B30; color: #C4000F; background: #FFF4F3; }
-  .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; letter-spacing: .04em; }
-  .mono i { font-style: normal; background: #FFD6D3; color: #C4000F; border-radius: 3px; padding: 0 1px; }
-  .cmp { display: grid; grid-template-columns: auto 1fr; gap: 4px 10px; align-items: center; font-size: 12px; color: var(--ink2); }
-  .boxes { display: flex; gap: 3px; } .boxes span { width: 12px; height: 16px; border-radius: 3px; background: #0071E3; opacity: .8; }
-  .boxes span.empty { background: transparent; border: 1.5px dashed #FF3B30; }
-  .lrow { display: grid; grid-template-columns: minmax(120px, 1.2fr) 2fr auto; gap: 10px; align-items: center; font-size: 12.5px; width: 100%; }
-  .lrow + .lrow { margin-top: 6px; }
-  .lrow .bar { position: relative; height: 12px; border-radius: 6px; background: rgba(118,118,128,.14); }
-  .lrow .bar i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 6px; }
-  .lrow .bar em { position: absolute; top: -3px; bottom: -3px; width: 0; border-left: 1.5px dashed #FF3B30; }
-  .lrow b { font-variant-numeric: tabular-nums; }
-  .means { font-size: 12.5px; line-height: 1.45; color: #3A3A3C; }
-  .todo2 { font-size: 12.5px; line-height: 1.45; font-weight: 650; color: var(--k); }
-  .todo2::before { content: "What to do  "; font-weight: 500; color: var(--ink3); }
-  .sumrow { display: flex; gap: 10px; flex-wrap: wrap; margin: 10px 0 2px; }
-  .sumrow .chip b { font-size: 14px; }
+
+  .prow { display:grid; grid-template-columns:150px minmax(140px, 210px) 1fr auto; gap:14px; align-items:center; padding:10px 6px;
+    border-bottom:1px solid rgba(0,0,0,.06); font-size:13.5px; cursor:default; border-radius:10px; }
+  .prow:hover { background:rgba(118,118,128,.06); }
+  .ptag { justify-self:start; font-size:11.5px; font-weight:700; padding:3px 10px; border-radius:980px; white-space:nowrap; }
+  .pwho { font-weight:650; } .pwhat { color:#3A3A3C; } .pamt { font-weight:700; font-variant-numeric:tabular-nums; text-align:right; white-space:nowrap; }
   .tip { position:fixed; pointer-events:none; max-width:420px; padding:11px 13px; border-radius:14px; font-size:12.5px; line-height:1.45;
     background:rgba(29,29,31,.94); color:#F5F5F7; box-shadow:0 14px 34px -12px rgba(0,0,0,.55); opacity:0; transition:opacity .12s; z-index:9; }
   .tip .k { color:#A1A1A6; } .tip .todo { color:#7CC0FF; }
@@ -121,59 +86,20 @@ function credits() {
   card.querySelectorAll("[data-t]").forEach(el => { el.addEventListener("mousemove", e => show(e, tips[+el.dataset.t])); el.addEventListener("mouseleave", hide); });
 }
 
-// ------------------------------------------------------------------ data problems board
-function diffMark(a, b) {  // characters of a that aren't in the longest common subsequence with b get highlighted
-  const n = a.length, m = b.length, L = Array.from({ length: n + 1 }, () => new Array(m + 1).fill(0));
-  for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--) L[i][j] = a[i] === b[j] ? L[i + 1][j + 1] + 1 : Math.max(L[i + 1][j], L[i][j + 1]);
-  let i = 0, j = 0, out = "";
-  while (i < n) { if (j < m && a[i] === b[j]) { out += esc(a[i]); i++; j++; } else if (j < m && L[i][j + 1] >= L[i + 1][j]) j++; else { out += `<i>${esc(a[i])}</i>`; i++; } }
-  return out;
-}
-const SEV = { High: ["red", "Serious"], Medium: ["orange", "Check soon"], Low: ["gray", "Minor"] };
-function pic(c) {
-  switch (c.kind) {
-    case "dup_doc": return `<div class="doc">${esc(c.doc)}<small>${esc(c.who)}</small></div><div class="doc ghost bad">${esc(c.doc)}<small>the same row again</small><span class="stamp">×2</span></div>
-      <span class="arrow">→</span><div class="doc good">${esc(c.result)}<small>${esc(c.money)} not double counted</small></div>`;
-    case "dup_customer": return c.records.map((r, i) => `<div class="doc ${i ? "bad" : ""}">${esc(r.code)} · ${esc(r.days)} days<small>${esc(r.name)}</small></div>`).join("") +
-      `<span class="arrow">→</span><div class="doc good">${esc(c.result)}<small>same tax ID, so one customer</small></div>`;
-    case "paid_twice": return c.payments.map((p, i) => `<div class="doc ${i ? "bad" : "good"}">${esc(p.amount)}<small>paid ${esc(p.date)} · ${esc(p.ref)}</small>${i ? '<span class="stamp">2nd time</span>' : ""}</div>`).join("") +
-      `<span class="arrow">→</span><div class="doc">${esc(c.doc)}<small>one invoice</small></div>`;
-    case "bill_twice": return c.bills.map((b, i) => `<div class="doc ${i ? "ghost bad" : ""}">${esc(b)}<small>vendor invoice ${esc(c.doc)} · ${esc(c.money)}</small>${i ? '<span class="stamp">copy</span>' : ""}</div>`).join("");
-    case "bill_paid": return `<div class="doc">${esc(c.doc)}<small>${esc(c.money)} · still open in the books</small><span class="stamp" style="--c:#34C759">PAID ${esc(c.paid_on)}</span></div>
-      <span class="arrow">→</span><div class="doc good">Kept out of Friday<small>so it isn't paid twice</small></div>`;
-    case "math": return `<div class="eq"><span>Taxable</span><b>${esc(c.taxable)}</b><span>+ Tax</span><b>${esc(c.tax)}</b><span class="line"></span>
-      <span>= Correct total</span><b>${esc(c.right)}</b><span class="bad">Invoice says</span><b class="bad"><s>${esc(c.stated)}</s></b></div>
-      <div class="doc bad">${esc(c.diff)} too much<small>a typing error, not money owed</small></div>`;
-    case "gap": return `<div class="series">${c.series.map(x => `<span class="${x.ok ? "" : "miss"}">${esc(x.no)}${x.ok ? "" : " ?"}</span>`).join("")}</div>`;
-    case "mismatch": return `<div class="cmp"><span>On the invoice</span><span class="mono">${diffMark(c.on_doc, c.on_file)}</span>
-      <span>In our customer list</span><span class="mono">${diffMark(c.on_file, c.on_doc)}</span></div>`;
-    case "unknown": return `<div class="doc bad">${esc(c.who)}<small>invoice ${esc(c.doc)}</small><span class="stamp">not in list</span></div>` +
-      (c.gstin_len ? `<div class="cmp"><span>Tax ID length</span><span class="boxes">${Array.from({ length: 15 }, (_, i) => `<span class="${i < c.gstin_len ? "" : "empty"}"></span>`).join("")}</span>
-      <span></span><span>${c.gstin_len} of 15 characters</span></div>` : "");
-    case "approval": return `<div class="doc">${esc(c.doc)}<small>${esc(c.money)} credit note</small></div><span class="arrow">←</span>
-      <div class="doc good">Approved by email<small>from the CFO, 1 Dec</small></div><div class="doc ghost">CN file<small>doesn't show it yet</small></div>`;
-    case "scan": return `<div class="doc">${esc(c.doc)}<small>scanned copy, read by OCR</small></div><span class="arrow">→</span><div class="doc good">Numbers add up ✓<small>taxable + tax = total</small></div>`;
-    case "fraud": return `<div class="cmp"><span>Real vendor email</span><span class="mono">${esc(c.real)} ✓</span>
-      <span>Email that changed the bank</span><span class="mono">${diffMark(c.fake, c.real)} ✗</span></div>`;
-    case "unapproved": return `<div class="doc bad">${esc(c.doc)}<small>${esc(c.money)} · Approved by: (blank)</small><span class="stamp">no approval</span></div>`;
-    case "late": { const mx = Math.max(c.stop_days + 10, ...c.rows.map(r => r.days));
-      return `<div style="width:100%">` + c.rows.map(r => { const col = r.days > c.stop_days ? "#FF3B30" : r.days > 14 ? "#FF9500" : "#FFCC00";
-        return `<div class="lrow"><span><b>${esc(r.name)}</b><br><small style="color:var(--ink2)">${esc(r.invoices)}</small></span>
-        <span class="bar"><i style="width:${r.days / mx * 100}%; background:${col}"></i><em style="left:${c.stop_days / mx * 100}%"></em></span>
-        <span><b>${r.days} days</b> · ${esc(r.amount)}</span></div>`; }).join("") +
-        `<div style="font-size:11px;color:var(--ink3);margin-top:6px">dashed red line = ${c.stop_days} days, where supply stops</div></div>`; }
-    default: return `<div class="means">${esc(c.issue)}</div>`;
-  }
-}
-function problems() {
-  const cardHtml = c => { const [tone, word] = SEV[c.severity] || SEV.Low, k = C[tone] || C.gray;
-    return `<div class="pcard" style="--c:${k[1]}"><div class="hd"><div><div class="ti">${esc(c.title)}</div>${c.who ? `<div class="wh">${esc(c.who)}${c.doc && c.kind !== "late" ? " · " + esc(c.doc) : ""}</div>` : ""}</div>
-      <span class="sev" style="--t:${k[2]};--k:${k[0]}">${word}</span></div><div class="pic">${pic(c)}</div>
-      ${c.impact ? `<div class="means">${esc(c.impact)}</div>` : ""}${c.todo ? `<div class="todo2" style="--k:${k[0]}">${esc(c.todo)}</div>` : ""}</div>`; };
-  const tones = { twice: "red", wrong: "orange", late: "orange", check: "accent" };
-  card.innerHTML = head(`${D.total} things to fix or check`, "Each card shows the problem as a picture, who it belongs to, and what to do. The full detail is in the table below.", "") +
-    `<div class="sumrow">${D.groups.map(g => `<span class="chip ${tones[g.key]}"><b>${g.cards.reduce((n, c) => n + (c.rows ? c.rows.length : 1), 0)}</b> ${esc(g.name.toLowerCase())}</span>`).join("")}</div>` +
-    D.groups.map(g => `<div class="pgrp"><span class="t">${esc(g.name)}</span><span class="s">${esc(g.blurb)}</span></div><div class="pgrid">${g.cards.map(cardHtml).join("")}</div>`).join("");
+// ------------------------------------------------------------------ data problems, simple list
+function problemlist() {
+  const TT = { red: ["#C4000F", "rgba(255,59,48,.12)"], orange: ["#B53D00", "rgba(255,149,0,.15)"],
+    amber: ["#8A5300", "rgba(255,204,0,.25)"], accent: ["#0060C7", "rgba(0,122,255,.12)"] };
+  const tips = [], t = h => (tips.push(h), `data-t="${tips.length - 1}"`);
+  const rows = D.rows.map(r => { const [fg, bg] = TT[r.tone];
+    return `<div class="prow" ${t(`<b>${esc(r.who || r.tag)}</b><br>${esc(r.what)}` + (r.detail ? `<br><span class="k">${esc(r.detail)}</span>` : "") +
+      (r.todo ? `<br><span class="todo">What to do: ${esc(r.todo)}</span>` : ""))}>
+      <span class="ptag" style="color:${fg};background:${bg}">${esc(r.tag)}</span><span class="pwho">${esc(r.who)}</span>
+      <span class="pwhat">${esc(r.what)}</span><span class="pamt">${esc(r.amount)}</span></div>`; }).join("");
+  card.innerHTML = head(`${D.total} things to fix or check`, "One line each · hover a line for the detail and what to do", "") +
+    `<div class="chips" style="margin:2px 0 10px">${D.counts.map(c => `<span class="chip" style="color:${TT[c.tone][0]};background:${TT[c.tone][1]}"><b>${c.n}</b> ${esc(c.tag.toLowerCase())}</span>`).join("")}</div>` +
+    `<div class="rows">${rows}</div>`;
+  card.querySelectorAll("[data-t]").forEach(el => { el.addEventListener("mousemove", e => show(e, tips[+el.dataset.t])); el.addEventListener("mouseleave", hide); });
 }
 
 // ------------------------------------------------------------------ who owes what
@@ -309,7 +235,7 @@ function dsobars() {
 // draw only once the frame has a real width (charts in hidden tabs start at 0), and redraw on resize
 let lastW = 0;
 const draw = () => { const w = card.clientWidth; if (w < 300 || Math.abs(w - lastW) < 2) return; lastW = w;
-  ({ credits, owed, risk, payrun, dsobars, problems })[D.type](); fit(); };
+  ({ credits, owed, risk, payrun, dsobars, problemlist })[D.type](); fit(); };
 // the frame is same-origin (srcdoc), so size it to the content instead of guessing a height in Python
 function fit() { try { const f = window.frameElement, h = Math.ceil(document.documentElement.getBoundingClientRect().height) + 2;
   if (!f || Math.abs(f.offsetHeight - h) <= 2) return;

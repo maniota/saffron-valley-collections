@@ -219,7 +219,7 @@ def problems(o) -> dict:
             stated, taxable, tax, right = (n + [0, 0, 0, 0])[:4]
             cards.append(dict(base, group="wrong", kind="math", title="Invoice total doesn't add up",
                               who=who_of(item), doc=item, taxable=_money(taxable), tax=_money(tax), right=_money(right),
-                              stated=_money(stated), diff=_money(stated - right)))
+                              stated=_money(stated), diff=_money(stated - right), money=_money(stated - right)))
         elif "missing from the series" in issue:
             m = re.match(r"([A-Z]+)-(\d+)", item)
             series = []
@@ -239,11 +239,13 @@ def problems(o) -> dict:
             name = re.search(r"billed to '([^']+)'", issue)
             cards.append(dict(base, group="check", kind="unknown", title="Customer isn't in the customer list",
                               who=name.group(1) if name else who_of(item), doc=item,
+                              money=_money(inv.total.get(item, 0)) if item in inv.index else "",
                               gstin_len=int(gl.group(1)) if gl else None))
         elif "approved by" in issue and "outside the credit notes file" in issue:
             cards.append(dict(base, group="check", kind="approval", title="Credit note approved by email, not in the file",
                               who="Metro FreshMart" if "Metro" in issue else "", doc=item,
-                              money=("₹" + re.search(r"₹([\d,]+)", issue).group(1)) if re.search(r"₹([\d,]+)", issue) else ""))
+                              money=_money(re.search(r"₹([\d,]+)", issue).group(1).replace(",", ""))
+                              if re.search(r"₹([\d,]+)", issue) else ""))
         elif "is a scan" in issue:
             cards.append(dict(base, group="check", kind="scan", title="Invoice read from a scan",
                               who=who_of(item), doc=item))
@@ -288,9 +290,12 @@ def problems(o) -> dict:
         elif "lookalike" in why and r.action in ("Pay after call-back", "Hold") and not any(
                 c.get("kind") == "fraud" for c in cards):
             doms = re.findall(r"[a-z0-9-]+\.(?:in|com)", why)
+            at_stake = o.payment_run[(o.payment_run.vendor_code == r.vendor_code)
+                                     & o.payment_run.action.isin(["Pay after call-back", "Hold"])].bill_amount.sum()
             cards.append(dict(group="check", kind="fraud", severity="High", title="Bank details changed by a lookalike email",
                               who=short(r.vendor, 26), doc=r.vendor_invoice, real=doms[1] if len(doms) > 1 else "",
-                              fake=doms[0] if doms else "", impact="Paying the new account could send the money to a fraudster.",
+                              fake=doms[0] if doms else "", money=_money(at_stake),
+                              impact="Paying the new account could send the money to a fraudster.",
                               todo="Call the vendor on a number already on file before paying.", issue=why, item=r.bill_no))
 
     # not paid yet, and late (one card, a row per customer)
@@ -317,3 +322,50 @@ def problems(o) -> dict:
             groups.append(dict(key=key, name=name, blurb=blurb, cards=g))
     counts = {g["name"]: len(g["cards"]) for g in groups}
     return dict(type="problems", groups=groups, counts=counts, total=len(cards))
+
+
+PROBLEM_TAGS = {"twice": ("Paid / counted twice", "red"), "wrong": ("Wrong or missing", "orange"),
+                "late": ("Late", "amber"), "check": ("Check", "accent")}
+
+
+def _what(c) -> str:
+    """A few plain words for one problem."""
+    k = c["kind"]
+    return {
+        "dup_doc": lambda: f"{c['doc']} is in the Tally export twice",
+        "dup_customer": lambda: "Set up twice: " + " and ".join(f"{r['code']} ({r['days']} days)" for r in c["records"]),
+        "paid_twice": lambda: f"Paid {c['doc']} twice ({' and '.join(p['date'] for p in c['payments'])})",
+        "bill_paid": lambda: f"Bill {c['doc']} was already paid on {c['paid_on']} but is still open",
+        "bill_twice": lambda: f"Bill {c['bills'][1]} is a copy of {c['bills'][0]}",
+        "math": lambda: f"{c['doc']} total is {c['diff']} too high (should be {c['right']})",
+        "gap": lambda: f"Invoice {c['doc']} is missing from the series",
+        "mismatch": lambda: f"Tax ID on {c['doc']} doesn't match our records",
+        "unknown": lambda: f"Not in the customer list ({c['doc']})",
+        "fraud": lambda: f"Bank details changed by a fake email ({c['fake']})",
+        "unapproved": lambda: f"Bill {c['doc']} has no approval",
+        "approval": lambda: f"{c['doc']} approved by email, not yet in the file",
+        "scan": lambda: f"{c['doc']} was read from a scan (the numbers add up)",
+    }.get(k, lambda: c["title"])()
+
+
+def problem_rows(o) -> dict:
+    """The Data problems list: one plain line per problem (late payers get one line each)."""
+    rows = []
+    for g in problems(o)["groups"]:
+        for c in g["cards"]:
+            tag, tone = PROBLEM_TAGS[c["group"]]
+            if c["kind"] == "late":
+                for r in c["rows"]:
+                    rows.append(dict(group=c["group"], tag=tag, tone=tone, who=r["name"], amount=r["amount"],
+                                     what=f"{r['invoices']} is {r['days']} days late"
+                                          + (" (past the stop line)" if r["days"] > c["stop_days"] else ""),
+                                     todo="Chase the payment; see the Stop supply tab.", detail=""))
+                continue
+            rows.append(dict(group=c["group"], tag=tag, tone=tone, who=c.get("who") or "", what=_what(c),
+                             amount=c.get("money") or "", todo=c.get("todo") or "", detail=c.get("issue") or ""))
+    counts = []
+    for key, (tag, tone) in PROBLEM_TAGS.items():
+        n = sum(1 for r in rows if r["group"] == key)
+        if n:
+            counts.append(dict(tag=tag, tone=tone, n=n))
+    return dict(type="problemlist", rows=rows, counts=counts, total=len(rows))
