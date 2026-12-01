@@ -33,6 +33,13 @@
   svg.focus .dim:not(.on) { opacity:.14; }
   svg.focus .flow.on { fill-opacity:.62; }
   svg.attn .dim[data-tone="green"], svg.attn .dim[data-tone="gray"] { opacity:.13; }
+  /* first view only: totals rise in, then the money flows in, one ribbon after another */
+  @keyframes mIn { from { opacity:0; transform:translateY(8px); } }
+  @keyframes mFlow { from { opacity:0; } }
+  .intro .kpi { animation:mIn .6s cubic-bezier(.32,.72,0,1) backwards; }
+  .intro .kpi:nth-child(2) { animation-delay:.06s; } .intro .kpi:nth-child(3) { animation-delay:.12s; } .intro .kpi:nth-child(4) { animation-delay:.18s; }
+  .intro .flow { animation:mFlow 1s ease backwards; animation-delay:calc(.35s + var(--i, 0) * 45ms); }
+  .intro g.hit, .intro .colhead { animation:mIn .6s cubic-bezier(.32,.72,0,1) .2s backwards; }
   .hit { cursor:pointer; }
   .tip { position:fixed; pointer-events:none; max-width:440px; padding:12px 14px; border-radius:14px; font-size:12.5px; line-height:1.45;
     background:rgba(29,29,31,.94); color:#F5F5F7; box-shadow:0 14px 34px -12px rgba(0,0,0,.55); opacity:0; transition:opacity .12s; z-index:9; }
@@ -68,11 +75,12 @@ const hide = () => tip.style.opacity = 0;
 const S = D.summary, N = D.accounts.find(a => a.name === "Northstar"), C = D.accounts.find(a => a.name === "Coastal");
 const tr = D.transfers.reduce((a, t) => a + t.value, 0);
 document.getElementById("kpis").innerHTML = [
-  ["#34C759", "Came in", L(S.money_in), `${S.lines_in} lines` + (tr ? `, plus the ${L(tr)} sweep` : "")],
-  ["#8E8E93", "Went out", L(S.money_out), `${S.lines_out} lines` + (tr ? `, not counting the sweep` : "")],
-  ["#FF3B30", "Needs a person", L(S.need), `${S.need_n} customer payments`],
-  ["#0071E3", "Cash at month end", L(S.closing), `started at ${L(S.opening)}`],
-].map(([c, l, v, s]) => `<div class="glass kpi"><div class="l"><i style="background:${c}"></i>${l}</div><div class="v">${v}</div><div class="s">${s}</div></div>`).join("");
+  ["#34C759", "Came in", S.money_in, `${S.lines_in} lines` + (tr ? `, plus the ${L(tr)} sweep` : "")],
+  ["#8E8E93", "Went out", S.money_out, `${S.lines_out} lines` + (tr ? `, not counting the sweep` : "")],
+  ["#FF3B30", "Needs a person", S.need, `${S.need_n} customer payments`],
+  ["#0071E3", "Cash at month end", S.closing, `started at ${L(S.opening)}`],
+].map(([c, l, v, s]) => `<div class="glass kpi"><div class="l"><i style="background:${c}"></i>${l}</div>` +
+  `<div class="v" data-to="${Math.round(v / 1e3 + 1e-9) / 100}">${L(v)}</div><div class="s">${s}</div></div>`).join("");
 
 // ---------------- layout ----------------
 const svg = d3.select("#map");
@@ -153,7 +161,7 @@ function render() {
         const w = widths[i], sw = startTot * w / widths.reduce((a, b) => a + b, 0);
         const a0 = stack[acct]; stack[acct] += w + 3;
         const d = dir === "in" ? ribbon(X.catL, s0, s0 + sw, X.cardL, a0, a0 + w) : ribbon(X.cardR, a0, a0 + w, X.catR, s0, s0 + sw);
-        gFlow.append("path").attr("d", d).attr("class", `flow dim f-${c.id}`).attr("data-tone", c.tone)
+        gFlow.append("path").attr("d", d).attr("class", `flow dim f-${c.id}`).attr("data-tone", c.tone).attr("style", `--i:${gFlow.node().childElementCount}`)
           .attr("fill", `url(#gr-${c.tone}-${dir})`).attr("fill-opacity", .9)
           .on("mouseenter", e => focus(c.id)).on("mouseleave", unfocus)
           .on("mousemove", e => show(e, `<b>${esc(c.name)} ${dir === "in" ? "→" : "←"} ${esc(acct)}</b><br>${L(v)}`));
@@ -256,5 +264,17 @@ document.getElementById("all").onclick = e => { showAll = !showAll; e.target.cla
 document.getElementById("attn").onclick = e => { const on = svg.node().classList.toggle("attn"); e.target.classList.toggle("on", on); };
 render();
 window.addEventListener("resize", () => render());
+// the first time the map is on screen (its tab may open later): totals count up and the flows come in, once
+if (!(window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches) && "IntersectionObserver" in window) {
+  const wrap = document.querySelector(".wrap");
+  const io = new IntersectionObserver(es => { if (!es.some(e => e.isIntersecting)) return; io.disconnect();
+    wrap.classList.add("intro"); setTimeout(() => wrap.classList.remove("intro"), 2800);
+    document.querySelectorAll(".kpi .v[data-to]").forEach(el => { const to = +el.dataset.to, fin = el.textContent, t0 = performance.now();
+      const step = now => { const k = Math.min(1, (now - t0) / 1200), e = 1 - Math.pow(1 - k, 3);
+        el.textContent = k < 1 ? "₹" + (to * e).toFixed(2) + " L" : fin; if (k < 1) requestAnimationFrame(step); };
+      requestAnimationFrame(step); });
+  }, { threshold: 0.05 });
+  io.observe(wrap);
+}
 </script>
 </body></html>

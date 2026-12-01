@@ -133,9 +133,71 @@ section[data-testid="stSidebar"] > div {{ background: transparent; }}
   background: rgba(255,255,255,.7); border: 1px solid rgba(0,0,0,.06); }}
 .stMarkdown th {{ background: rgba(118,118,128,.08); font-weight: 600; }}
 .stMarkdown th, .stMarkdown td {{ border: none !important; border-bottom: 1px solid rgba(0,0,0,.05) !important; padding: 8px 14px !important; }}
+/* ---------- motion: subtle, once, and never for people who ask for less ---------- */
+@keyframes svRise {{ from {{ opacity: 0; transform: translateY(10px) scale(.985); }} }}
+@keyframes svFade {{ from {{ opacity: 0; transform: translateY(6px); }} }}
+.kpi {{ animation: svRise .65s cubic-bezier(.32,.72,0,1) backwards; }}
+.kpis .kpi:nth-child(2) {{ animation-delay: .06s; }} .kpis .kpi:nth-child(3) {{ animation-delay: .12s; }}
+.kpis .kpi:nth-child(4) {{ animation-delay: .18s; }} .kpis .kpi:nth-child(5) {{ animation-delay: .24s; }}
+.kpis .kpi:nth-child(6) {{ animation-delay: .30s; }}
+.title, .eyebrow, .meta {{ animation: svFade .7s cubic-bezier(.32,.72,0,1) backwards; }}
+.stTabs [role="tabpanel"] {{ animation: svFade .45s cubic-bezier(.32,.72,0,1) backwards; }}
+.sv-tbl {{ animation: svFade .55s cubic-bezier(.32,.72,0,1) .12s backwards; }}
+.cnt {{ font-variant-numeric: tabular-nums; }}
+@media (prefers-reduced-motion: reduce) {{
+  .kpi, .title, .eyebrow, .meta, .stTabs [role="tabpanel"], .sv-tbl {{ animation: none !important; }}
+}}
 </style>
 """
 
+
+
+# Numbers in stat cards count up from 0 the first time each comes into view (once per page load). It changes the
+# digits in place and stops if Streamlit updates the number meanwhile, so a card never shows a stale or zero value.
+COUNT_UP_JS = r"""(function () {
+  if (window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const ease = t => 1 - Math.pow(1 - t, 3);
+  const fmt = (v, dec, grp) => grp ? v.toLocaleString("en-IN", { minimumFractionDigits: dec, maximumFractionDigits: dec }) : v.toFixed(dec);
+  function start(el) {
+    const node = el.firstChild, to = parseFloat(el.dataset.to);
+    if (!node || node.nodeType !== 3 || !isFinite(to) || to <= 0) return false;
+    el.__fin = node.nodeValue; el.__last = (el.dataset.pre || "") + fmt(0, +el.dataset.dec || 0, el.dataset.grp === "1");
+    node.nodeValue = el.__last; return true;
+  }
+  function run(el) {
+    const node = el.firstChild, to = parseFloat(el.dataset.to), dec = +el.dataset.dec || 0, grp = el.dataset.grp === "1";
+    const pre = el.dataset.pre || "", t0 = performance.now(), dur = 1200;
+    const step = now => {
+      if (node.nodeValue !== el.__last) return;          // Streamlit changed the number: leave its value alone
+      const k = Math.min(1, (now - t0) / dur);
+      el.__last = k < 1 ? pre + fmt(to * ease(k), dec, grp) : el.__fin;
+      node.nodeValue = el.__last;
+      if (k < 1) requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+  }
+  const io = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { io.unobserve(e.target); run(e.target); } }),
+                                      { threshold: 0.3 });
+  let queued = false;
+  const scan = () => { queued = false;
+    document.querySelectorAll(".cnt:not([data-seen])").forEach(el => { el.setAttribute("data-seen", "1"); if (start(el)) io.observe(el); }); };
+  new MutationObserver(() => { if (!queued) { queued = true; requestAnimationFrame(scan); } })
+    .observe(document.body, { childList: true, subtree: true });
+  scan();
+})();"""
+
+
+def count_span(value) -> str:
+    """A number as a span the count-up script can animate (prefix like ₹ kept, decimals and Indian commas kept)."""
+    import re
+    text = str(value)
+    m = re.fullmatch(r"([^\d\-]*)(\d[\d,]*(?:\.\d+)?)(.*)", text)
+    if not m:
+        return html.escape(text)
+    pre, num, suf = m.groups()
+    dec = len(num.split(".")[1]) if "." in num else 0
+    return (f"<span class='cnt' data-to='{num.replace(',', '')}' data-dec='{dec}' data-grp='{1 if ',' in num else 0}' "
+            f"data-pre='{html.escape(pre, quote=True)}'>{html.escape(pre + num)}</span>{html.escape(suf)}")
 
 
 def inject() -> None:
@@ -148,9 +210,13 @@ def remember_light_theme() -> None:
     for this browser, or the system's (dark on a Mac in dark mode), hence a dark flash on every refresh. Saving
     "Light" the way Streamlit's own theme menu does makes every later load start light."""
     import streamlit.components.v1 as components
-    components.html("""<script>
+    components.html("""<script type="text/plain" id="svm">""" + COUNT_UP_JS + """</script>
+<script>
 try { const w = window.parent, key = "stActiveTheme-" + w.location.pathname + "-v2";
       if (w.localStorage.getItem(key) !== '"Light"') w.localStorage.setItem(key, JSON.stringify("Light")); } catch (e) {}
+try { const w = window.parent, code = document.getElementById("svm").textContent;   // the count-up lives in the page,
+      if (!w.__svMotion && code) { const s = w.document.createElement("script");    // once, so it survives reruns
+        s.textContent = code; w.document.head.appendChild(s); w.__svMotion = 1; } } catch (e) {}
 </script>""", height=0)
 
 
@@ -315,7 +381,7 @@ def cards(items: list[dict], columns: int | None = None) -> None:
         dot_html = f"<span class='dot' style='background:{TONES[dot][0]}'></span>" if dot else ""
         unit = f"<small>{html.escape(it['unit'])}</small>" if it.get("unit") else ""
         out.append(f"<div class='glass kpi {it.get('tone') or ''}'><div class='l'>{dot_html}{html.escape(it['label'])}</div>"
-                   f"<div class='v'>{html.escape(str(it['value']))}{unit}</div>"
+                   f"<div class='v'>{count_span(it['value'])}{unit}</div>"
                    f"<div class='s'>{html.escape(it.get('sub', ''))}</div></div>")
     st.markdown(f"<div class='kpis' style='grid-template-columns: repeat({n}, minmax(0, 1fr))'>{''.join(out)}</div>",
                 unsafe_allow_html=True)
