@@ -129,11 +129,11 @@ def test_sharma_released_only_to_verified_account():
 def test_dso_discount_scenarios(o):
     from recon import dso_plan as P
     s = {r["scenario"]: r for r in P.scenarios(o)}
-    assert s["Collect every overdue rupee, no discounts"]["dso_31dec"] == 36.8
-    assert not s["Collect every overdue rupee, no discounts"]["meets_25"]
-    rec = s["Recommended: 1% early settlement from Metro, Kaveri and Nandi"]
+    assert s["No discounts, overdue collected"]["dso_31dec"] == 36.8
+    assert not s["No discounts, overdue collected"]["meets_25"]
+    rec = s["Recommended: Metro, Kaveri, Nandi pay November early, 1% off"]
     assert rec["meets_25"] and rec["dso_31dec"] == 20.3 and rec["discount_cost"] == 6237
-    assert s["Metro settles its November invoice early for 1%"]["dso_31dec"] == 24.3
+    assert s["Metro pays its November invoice early, 1% off"]["dso_31dec"] == 24.3
     assert abs(P.breakeven_uptake(o, "all") - 0.70) < 0.01          # 70% of December billing must take 2/10
     assert round(P.annualised(2, 20) * 100, 1) == 37.2               # 2/10 net 30 = 37% a year
 

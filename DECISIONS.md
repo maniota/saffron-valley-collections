@@ -50,7 +50,7 @@ I agree with the goal and not with the method.
 | Ask | What I did instead | Why |
 |---|---|---|
 | "100% automatic, nobody touches it again" | 17 of 23 customer credits match with no human. The other 6 (5 to review, 1 bounced cheque) come with the answer pre-filled and a reason. | Those cases are commercial decisions, not matching problems: a duplicate payment, a wrong invoice reference, an unearned discount, a mis-totalled invoice, an individual paying by UPI. A system that "auto-resolved" them would be quietly deciding money questions. Metro's Rs 1.05 L deduction was one too, until Meera approved the CN; that's exactly the kind of call that belongs with her. The realistic goal: nobody touches the 17, and the team decides the 5 in minutes. |
-| "Post the receipts straight into Tally" | The **Post to Tally** tab prepares a balanced receipt entry for every settled credit (bank Dr, customer Cr against the invoice, TDS and earned discounts to their own ledgers, the sweep as a contra) and a Tally XML import file. The 5 that need a person start unticked. It lists what to enter in Tally first (branch invoices NGP-0087 and NGP-0091, credit note CN-0042, the discount credit note). The Northstar statement lines to 27 Nov start unticked as "probably already in Tally", because that's the only way the team's Rs 15.4 L adds up (Q2), so the file can't double-post them; each voucher carries a REMOTEID so a second import doesn't duplicate. An accountant checks and imports it. | The brief says never post to a ledger, so the app writes the file and a person imports it. Even without that rule, posting unreviewed would bake errors into the books, such as Patil's duplicate payment or Sai Krupa's wrong reference. |
+| "Post the receipts straight into Tally" | A Tally import file (Downloads tab, `outputs/tally_receipts_nov2026.xml`) with a balanced receipt entry for each settled credit Tally doesn't have yet: Coastal and Northstar 28-30 Nov (Northstar to 27 Nov is, by the Rs 15.4 L bridge, already in Tally). The ones that need a person are left out. An accountant checks and imports it after entering NGP-0087, NGP-0091 and CN-0042. | The brief says never post to a ledger, so the app writes a file and a person imports it. Posting unreviewed would bake errors into the books, such as Patil's duplicate payment or Sai Krupa's wrong reference. |
 | "Pay every approved bill automatically from Friday" | `friday_payment_run.csv` says pay, hold, schedule or exclude, with a reason for each. Finance releases it. | It must never move money. And with a live bank-detail fraud attempt (Sharma), unattended payments are exactly the wrong control. |
 | "Make it run live on the bank API" | It reads the client's Drive folder live (CSV and PDF statements). | There's no spec. Bank lines enter through one loader (`recon/loaders.py`). An API source drops in beside the Drive and upload sources, and matching doesn't change. |
 | "Stretch everyone else to 60 days" | Each bill is paid on its due date, never after. Earlier only to take a discount. | It conflicts with "never pay anyone late": paying past the agreed date *is* paying late. For micro/small vendors it's also unlawful past 45 days (MSMED Act s.15) and carries 3x bank-rate compound interest (s.16). Nobody on 30 days can be stretched to 60 without breaking terms. Bharat Cartons is already on 60. |
@@ -112,18 +112,18 @@ Sales said everyone is fine. That's not right for Vidarbha or Metro.
 
 | Scenario (31 Dec) | DSO | Discount cost |
 |---|---:|---:|
-| Collect every overdue rupee, no discounts | 36.8 | 0 |
-| 2/10 net 30 offered to everyone, half take it | 28.4 | Rs 11,737 |
-| 2/10 net 30 offered to everyone, all take it | 20.0 | Rs 23,474 |
-| Metro takes 2/10 on its December invoice | 24.3 | Rs 9,450 |
-| Metro settles its November invoice early for 1% | 24.3 | Rs 4,725 |
-| **Recommended: 1% early settlement from Metro, Kaveri and Nandi (by 15 Dec)** | **20.3** | **Rs 6,237** |
+| No discounts, overdue collected | 36.8 | 0 |
+| 2% off to anyone paying in 10 days: half take it | 28.4 | Rs 11,737 |
+| 2% off to anyone paying in 10 days: all take it | 20.0 | Rs 23,474 |
+| Metro takes 2% off its December invoice | 24.3 | Rs 9,450 |
+| Metro pays its November invoice early, 1% off | 24.3 | Rs 4,725 |
+| **Recommended: Metro, Kaveri, Nandi pay November early, 1% off (by 15 Dec)** | **20.3** | **Rs 6,237** |
 | 2/10 net 30 to the 45/60-day accounts only, all take it | 22.5 | Rs 16,254 |
 
 - **What it tells you:**
   - Metro is the swing factor: its one invoice decides the answer.
   - A blanket 2/10 net 30 only reaches 25 if 70% or more of December's billing takes it. For a 30-day customer it costs the equivalent of **37% a year**; for a 60-day customer, 15%.
-  - The targeted early-settlement offer costs 16–22% a year, dearer than an ~11% bank loan (an assumption). But it's about Rs 6,000 in total, once.
+  - As an interest rate, the targeted early-settlement offer costs 16–22% a year. Compare that with what the company pays to borrow. In rupees it's about Rs 6,000 in total, once.
 - **Conditions:**
   1. Every route needs the Rs 4.21 L overdue collected first, including Metro's own Rs 3.15 L.
   2. Metro has to agree. It's already paying late, so a discount on the old invoice alone may not be enough.

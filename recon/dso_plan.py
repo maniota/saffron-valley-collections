@@ -131,15 +131,15 @@ def scenarios(o) -> list[dict]:
     m = metro_code(o)
     carried = long_term_carried_codes(o)
     S = [
-        ("Do nothing: overdue not collected", Offer(who="none", collect_overdue=False)),
-        ("Collect every overdue rupee, no discounts", Offer(who="none")),
-        ("2/10 net 30 offered to everyone, half take it", Offer(who="all", uptake=0.5)),
-        ("2/10 net 30 offered to everyone, all take it", Offer(who="all", uptake=1.0)),
-        ("Metro takes 2/10 on its December invoice", Offer(who="metro", uptake=1.0)),
-        ("Metro settles its November invoice early for 1%", Offer(who="none", settle={m: 1.0})),
-        ("Recommended: 1% early settlement from Metro, Kaveri and Nandi",
+        ("No discounts, overdue not collected", Offer(who="none", collect_overdue=False)),
+        ("No discounts, overdue collected", Offer(who="none")),
+        ("2% off to anyone paying in 10 days: half take it", Offer(who="all", uptake=0.5)),
+        ("2% off to anyone paying in 10 days: all take it", Offer(who="all", uptake=1.0)),
+        ("Metro takes 2% off its December invoice", Offer(who="metro", uptake=1.0)),
+        ("Metro pays its November invoice early, 1% off", Offer(who="none", settle={m: 1.0})),
+        ("Recommended: Metro, Kaveri, Nandi pay November early, 1% off",
          Offer(who="none", settle={c: 1.0 for c in carried})),
-        ("2/10 net 30 offered only to the 45/60-day accounts, all take it", Offer(who="long", uptake=1.0)),
+        ("2% off for 10-day payment, 45/60-day customers only", Offer(who="long", uptake=1.0)),
     ]
     rows = []
     for name, off in S:

@@ -28,6 +28,12 @@ ui.inject()
 user = auth.gate(st, ui)  # sign-in screen; nothing below runs (and no data is read) until someone signs in
 
 
+def short_name(name: str) -> str:
+    """'Metro FreshMart Retail Pvt Ltd' -> 'Metro FreshMart Retail'."""
+    import re
+    return re.sub(r"\s+(Pvt|Private)?\s*(Ltd|Limited|LLP)\.?$", "", str(name).strip(), flags=re.I)
+
+
 def lakh_num(x: float) -> str:
     return f"₹{round(x / 1e5 + 1e-9, 2):,.2f}"
 
@@ -210,59 +216,6 @@ def page_bank_credits():
                "(TDS u/s 194Q, an approved credit note, an early-payment discount inside its window). Everything else "
                "goes to a person. Suggested matches are applied provisionally and flagged.")
 
-# ---------------------------------------------------------------- 1b. Tally entries (prepared, never posted)
-def page_tally():
-    st.subheader("Tally entries for November's bank credits")
-    st.caption("The app prepares the entries; your accountant checks them and imports the file into Tally "
-               "(TallyPrime: Gateway of Tally > Import > Transactions). Nothing is sent to Tally from here.")
-    led = tally.ledgers(read_config("tally_ledgers.csv"))
-    ents = tally.entries(o, led)
-    grid = pd.DataFrame([{
-        "Include": e["ready"], "Date": f"{e['date']:%d %b}", "Bank": f"{e['bank']} · {e['ref']}", "Amount (₹)": rs(e["amount"]),
-        "Credited to": e["party"], "Status": e["status"],
-        "In Tally already?": "Probably" if e["in_tally"] else "No",
-        "Entry": tally.summary(e), "Do first in Tally": "; ".join(e["first"]), "Note": e.get("note", "")} for e in ents])
-    ready_n = int(grid.Include.sum())
-    in_tally_n = sum(1 for e in ents if e["in_tally"])
-    person_n = sum(1 for e in ents if e["status"] == "Needs a person")
-    ui.cards([
-        dict(label="Ready to post", value=ready_n, unit=f"of {len(ents)}", dot="green",
-             sub="Settled credits Tally hasn't seen: Coastal and Northstar 28-30 Nov. Ticked below"),
-        dict(label="Probably already in Tally", value=in_tally_n, dot="orange",
-             sub="Northstar statement to 27 Nov (that's how the team got ₹15.4 L). Unticked: check first"),
-        dict(label="Waiting for a person", value=person_n, dot="red",
-             sub="Unticked. Tick one only after someone has answered its question"),
-        dict(label="Do first in Tally", value=len({f for e in ents if e["ready"] for f in e["first"]}), dot="orange",
-             sub="Branch invoices and late credit notes to enter before importing"),
-    ])
-    widths = {"Date": 64, "Bank": 108, "Amount (₹)": 96, "Credited to": 150, "Status": 120, "In Tally already?": 90, "Entry": 330,
-              "Do first in Tally": 170, "Note": 180}
-    rh = ui.wrap_row_height(grid, {c: widths[c] for c in ["Bank", "Credited to", "Status", "Entry", "Do first in Tally", "Note"]})
-    edited = st.data_editor(
-        grid, hide_index=True, width="stretch", key="tally_grid", row_height=rh, height=min(40 + rh * len(grid), 1300),
-        disabled=[c for c in grid.columns if c != "Include"],
-        column_config={"Include": st.column_config.CheckboxColumn("Include", width=84),
-                       **{c: st.column_config.TextColumn(c, width=w) for c, w in widths.items()}})
-    chosen = [e for e, inc in zip(ents, edited.Include, strict=True) if inc]
-    st.caption("The bounced cheque isn't listed: the deposit and its return cancel out. "
-               "Ledger names come from data/config/tally_ledgers.csv and must match the names in your Tally exactly.")
-    firsts = sorted({f for e in chosen for f in e["first"]})
-    if firsts:
-        st.warning("**Before importing, do these in Tally:** " + " · ".join(firsts))
-    total = sum(e["amount"] for e in chosen)
-    c1, c2, c3 = st.columns([1.4, 1, 1])
-    c1.markdown(f"**{len(chosen)} entries · {rs(total)}** selected")
-    c2.download_button("Download Tally import file (XML)", tally.to_xml(chosen, led["company"]).encode(),
-                       file_name="tally_receipts_nov2026.xml", mime="application/xml", disabled=not chosen, width="stretch")
-    c3.download_button("Download the entries (CSV)", tally.lines_table(chosen).to_csv(index=False).encode(),
-                       file_name="tally_entries_nov2026.csv", mime="text/csv", disabled=not chosen, width="stretch")
-    with st.expander("See every debit and credit line"):
-        lines = tally.lines_table(chosen)
-        for col in ("Dr (₹)", "Cr (₹)"):
-            if col in lines:
-                lines[col] = lines[col].map(lambda x: rs(x) if pd.notna(x) else "")
-        ui.table(lines)
-
 # ---------------------------------------------------------------- 2. ageing
 def page_owed():
     st.subheader(f"Who owes what, as of {as_of:%d %b %Y}")
@@ -363,42 +316,59 @@ def page_payrun():
 
 # ---------------------------------------------------------------- 5. DSO
 def page_dso():
-    st.subheader("DSO: can we reach 25 days by 31 December?")
-    st.markdown(cur(exports.dso_markdown(o)))
-    st.divider()
-    st.subheader("What early-payment discounts would do")
-    st.caption("December is modelled as a repeat of November, invoice by invoice. A customer who takes a discount pays "
-               "on the last day of its window. Nothing here changes any record.")
+    sc = dso_plan.scenarios(o)
+    base = next(r for r in sc if r["scenario"] == "No discounts, overdue collected")
+    rec = next(r for r in sc if r["scenario"].startswith("Recommended"))
+    st.subheader("Can DSO reach 25 days by 31 December?")
+    ui.cards([
+        dict(label="DSO today (30 Nov)", value=f"{d['dso_gross']:.1f}", unit="days",
+             sub="what customers owe, compared with November's sales"),
+        dict(label="Target on 31 Dec", value="25", unit="days", tone="accent",
+             sub=f"customers can owe at most {lakh(d['target_ar'])} that day"),
+        dict(label="With no discounts", value=f"{base['dso_31dec']:.1f}", unit="days", dot="red",
+             sub="misses, even if all the overdue money comes in"),
+        dict(label="Recommended offer", value=f"{rec['dso_31dec']:.1f}", unit="days", dot="green",
+             sub=f"{rs(rec['discount_cost'])} of discounts, once"),
+    ])
+    st.markdown(f"**Yes, if Metro, Kaveri and Nandi pay their November invoices early for 1% off (about "
+                f"{rs(rec['discount_cost'])} in total) and the {lakh(d['overdue'])} that's overdue is collected.**")
     show_viz(viz.dsobars(o), 8 * 36 + 150)
-    sc = pd.DataFrame(dso_plan.scenarios(o))
-    view = sc[["scenario", "dso_31dec", "meets_25", "discount_cost", "receivables_31dec"]].copy()
-    view["dso_31dec"] = view.dso_31dec.map(lambda x: f"{x:.1f} days")
-    view["meets_25"] = view.meets_25.map({True: "Meets 25", False: "Misses"})
-    view["discount_cost"] = view.discount_cost.map(rs)
-    view["receivables_31dec"] = view.receivables_31dec.map(rs)
-    view.columns = ["Option", "DSO on 31 Dec", "25-day target", "Discount cost (₹)", "Still owed on 31 Dec (₹)"]
-    ui.table(view, badges={"25-day target": {"Meets 25": "green", "Misses": "red"}})
-    st.markdown("**Try your own offer**")
-    a, b, c = st.columns(3)
-    with a:
-        st.caption("Discount on December invoices")
-        who = st.radio("Offer it to", ["Nobody", "Everyone", "45/60-day accounts", "Metro only"], index=0, key="d_who")
-        pct = st.slider("Discount %", 0.5, 3.0, 2.0, 0.5, key="d_pct")
-        win = st.slider("Pay within (days)", 5, 20, 10, 1, key="d_win")
-        upt = st.slider("Share that takes it", 0, 100, 100, 5, key="d_upt", format="%d%%")
-    with b:
-        st.caption("Settle November invoices due in January early")
-        carried = dso_plan.long_term_carried_codes(o)
-        names = {o.result.book.get(k).name: k for k in carried}
-        chosen = st.multiselect("Customers who accept", list(names), default=[], key="d_set")
-        spct = st.slider("Settlement discount %", 0.5, 2.0, 1.0, 0.25, key="d_spct")
+    with st.expander("See the numbers for each option"):
+        view = pd.DataFrame(sc)[["scenario", "dso_31dec", "meets_25", "discount_cost", "receivables_31dec"]].copy()
+        view["dso_31dec"] = view.dso_31dec.map(lambda x: f"{x:.1f} days")
+        view["meets_25"] = view.meets_25.map({True: "Meets 25", False: "Misses"})
+        view["discount_cost"] = view.discount_cost.map(rs)
+        view["receivables_31dec"] = view.receivables_31dec.map(rs)
+        view.columns = ["Option", "DSO on 31 Dec", "25-day target", "Discount cost (₹)", "Still owed on 31 Dec (₹)"]
+        ui.table(view, badges={"25-day target": {"Meets 25": "green", "Misses": "red"}})
+    with st.expander("How this is worked out"):
+        st.markdown(cur(exports.dso_markdown(o)))
+
+    st.markdown("### Try your own offer")
+    st.caption("Choose an offer and see DSO on 31 December. December is taken to look like November. "
+               "Nothing here changes any record.")
+    a, b = st.columns(2)
+    with a, st.container(border=True):
+        st.markdown("**A. A discount on new December invoices**")
+        st.caption("Customers who pay a December invoice quickly get money off it.")
+        who = st.radio("Offer it to", ["Nobody", "Every customer", "Customers on 45 or 60 days", "Metro only"],
+                       index=0, key="d_who")
+        pct = st.slider("Discount (%)", 0.5, 3.0, 2.0, 0.5, key="d_pct")
+        win = st.slider("If they pay within (days)", 5, 20, 10, 1, key="d_win")
+        upt = st.slider("Share of customers who take it (%)", 0, 100, 100, 5, key="d_upt")
+    with b, st.container(border=True):
+        st.markdown("**B. Ask for early payment of November invoices due in January**")
+        st.caption("These November invoices aren't due until January, so they'd still be owed on 31 December:")
+        st.markdown("\n".join(f"- **{short_name(n)}** · {inv} · {rs(amt)} · due {due:%d %b}"
+                              for inv, n, amt, due in d["carried_items"]))
+        names = {o.result.book.get(k).name: k for k in dso_plan.long_term_carried_codes(o)}
+        chosen = st.multiselect("Who agrees to pay early", list(names), default=[], key="d_set",
+                                format_func=short_name)
+        spct = st.slider("Discount for paying early (%)", 0.5, 2.0, 1.0, 0.25, key="d_spct")
         sby = st.date_input("Pay by", dso_plan.Offer().settle_by, key="d_sby")
-    with c:
-        st.caption("Assumptions")
-        coll = st.toggle("Every overdue rupee is collected by 31 Dec", value=True, key="d_coll")
-        cof = st.slider("Our cost of borrowing (a year)", 6, 18, 11, 1, key="d_cof", format="%d%%")
-    off = dso_plan.Offer(pct=pct, window=win, uptake=upt / 100, collect_overdue=coll, cost_of_funds=cof / 100,
-                         who={"Nobody": "none", "Everyone": "all", "45/60-day accounts": "long", "Metro only": "metro"}[who],
+    off = dso_plan.Offer(pct=pct, window=win, uptake=upt / 100, collect_overdue=True,
+                         who={"Nobody": "none", "Every customer": "all", "Customers on 45 or 60 days": "long",
+                              "Metro only": "metro"}[who],
                          settle={names[n]: spct for n in chosen}, settle_by=sby)
     r = dso_plan.evaluate(o, off)
     ann = [x for x in [r["dec_annualised"]] + [s["annualised"] for s in r["settle_rows"]] if x is not None]
@@ -407,17 +377,16 @@ def page_dso():
         dict(label="DSO on 31 December", value=f"{r['dso']:.1f}", unit="days",
              tone="accent" if r["dso"] <= 25 else "alert", dot="green" if r["dso"] <= 25 else "red",
              sub="meets the 25-day target" if r["dso"] <= 25 else f"misses 25 by {r['dso'] - 25:.1f} days"),
-        dict(label="Receivables on 31 Dec", value=lakh_num(r["ar"]), unit="L",
+        dict(label="Still owed on 31 Dec", value=lakh_num(r["ar"]), unit="L",
              sub=f"25 days allows {lakh(r['ceiling_25'])}"),
         dict(label="Cost of the discounts", value=rs(r["cost"]["total"]), sub="one month's offers"),
-        dict(label="As yearly interest", value=f"{worst * 100:.0f}%" if worst else "–",
-             tone="alert" if worst and worst > off.cost_of_funds else None,
-             sub=(f"vs ~{cof}% to borrow: dearer than a loan" if worst and worst > off.cost_of_funds
-                  else (f"vs ~{cof}% to borrow" if worst else "no discount offered"))),
+        dict(label="The discount as a yearly rate", value=f"{worst * 100:.0f}%" if worst else "–",
+             sub="what giving it costs, expressed as interest" if worst else "no discount offered"),
     ])
     parts = r["parts"]
-    st.caption(f"What's still owed on 31 Dec: {rs(parts['carried'])} of November invoices due in January · "
-               f"{rs(parts['overdue'])} overdue not collected · {rs(parts['december'])} of December's own invoices.")
+    st.caption(f"Still owed on 31 Dec is made of: {rs(parts['carried'])} of November invoices due in January · "
+               f"{rs(parts['december'])} of December's own invoices not yet paid"
+               + (f" · {rs(parts['overdue'])} overdue not collected" if parts["overdue"] else "") + ".")
 
 # ---------------------------------------------------------------- 6. issues
 def page_issues():
@@ -439,6 +408,12 @@ def page_downloads():
     st.subheader("Downloads")
     for name, df in exports.all_exports(o).items():
         st.download_button(f"Download {name}", df.to_csv(index=False).encode(), file_name=name, mime="text/csv")
+    led = tally.ledgers(read_config("tally_ledgers.csv"))
+    ready = [e for e in tally.entries(o, led) if e["ready"]]
+    st.download_button("Download tally_receipts_nov2026.xml", tally.to_xml(ready, led["company"]).encode(),
+                       file_name="tally_receipts_nov2026.xml", mime="application/xml")
+    st.caption(f"The Tally file holds the {len(ready)} settled receipts Tally doesn't have yet, for an accountant to "
+               "check and import. The app itself never posts anything.")
 
 # ---------------------------------------------------------------- 7. money map
 def page_money_map():
@@ -457,9 +432,9 @@ def page_money_map():
 
 # ---------------------------------------------------------------- tabs along the top
 overview_cards()
-TABS = [("Bank credits", page_bank_credits), ("Post to Tally", page_tally), ("Who owes what", page_owed),
+TABS = [("Bank credits", page_bank_credits), ("Who owes what", page_owed),
         ("Stop supply?", page_stop), ("Friday payment run", page_payrun), ("DSO target", page_dso),
         ("Data problems", page_issues), ("Downloads", page_downloads), ("Money map", page_money_map)]
-for tab, (_, render) in zip(st.tabs([name for name, _ in TABS]), TABS):
+for tab, (_, render) in zip(st.tabs([name for name, _ in TABS]), TABS, strict=True):
     with tab:
         render()

@@ -295,7 +295,7 @@ def run(inputs, book: CustomerBook, as_of) -> Result:
                     else:
                         tgt.discount += short
                     done(MATCHED_ADJ, "High", f"Cites {names}; short by Rs {short:,.0f}: {why}. {note_how}",
-                         "Raise the discount credit note in Tally (listed on the Post to Tally tab)." if kind == "DISCOUNT" else "Track the TDS certificate.",
+                         "Raise the discount credit note in Tally." if kind == "DISCOUNT" else "Track the TDS certificate.",
                          allocs, adj="TDS 194Q" if kind == "TDS" else "Early-payment discount", adj_amt=short)
                 elif kind == "UNEARNED":
                     done(REVIEW, "High", f"Cites {names}; {why}. Rs {short:,.0f} left open. {note_how}",
