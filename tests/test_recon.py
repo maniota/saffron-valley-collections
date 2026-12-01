@@ -82,8 +82,9 @@ def test_payment_run(o):
 
 
 def test_never_moves_money():
-    """Static guarantee: no code path can call a payment API, write to Tally, or send anything anywhere.
-    The whole app is scanned: the Streamlit page, the styling, every module and the two visual pages."""
+    """Static guarantee: no code path can call a payment API, write to Tally, or send anything anywhere, apart from
+    mailer.py's emails (checked in test_only_the_admin_sends_and_only_to_resend). Scanned: the Streamlit page, the
+    styling, every module and the two visual pages."""
     import pathlib
     import re
     root = pathlib.Path(__file__).resolve().parent.parent
@@ -280,3 +281,52 @@ def test_offer_cash_into_northstar(o):
     assert abs(half["Northstar"] - early["Northstar"] / 2) < 1
     steps = viz.offer_cash(o, full)["steps"]
     assert round(steps[0]["value"]) == 1032051 and round(steps[-1]["value"]) == 1032051 + 617463
+
+
+def test_outreach_schedule_steps(o):
+    """Invoice 7 days before due, reminders 1/7/14/30 days after; one email per customer covers all their invoices."""
+    from datetime import date
+    from recon import outreach
+    p = outreach.plan(o, date(2026, 12, 1)).set_index("invoice")
+    assert p.loc["INV-1011", "step"] == "Final notice"          # Vidarbha, 37 days late
+    assert p.loc["INV-1018", "step"] == "Firm reminder"         # Godavari, 20 days late
+    assert p.loc["INV-1029", "step"] == "Friendly reminder"     # Shree Balaji, 6 days late
+    assert p.loc["INV-1027", "step"] == "Invoice"               # due 6 Dec: within 7 days
+    assert p.loc["INV-1035", "step"] == "" and str(p.loc["INV-1035", "next_on"]) == "2026-12-02"
+    e = outreach.compose(outreach.plan(o, date(2026, 12, 1)), "C03")
+    assert e["step"] == "Final notice" and set(e["invoices"]) == {"INV-1002", "INV-1031"} and "₹3,15,000" in e["text"]
+
+
+def test_mailer_test_mode_and_request(monkeypatch):
+    """Test mode always sends to the test address; the request goes only to Resend, with the PDF attached."""
+    import json
+    import mailer
+    cfg = dict(key="re_test", sender="Me <me@example.com>", test_mode=True, test_recipient="me@example.com")
+    assert mailer.recipient(cfg, "customer@example.org") == "me@example.com"
+    assert mailer.send(cfg, "not-an-address", "s", "t", "h") == (False, "That isn't a valid email address.")
+    seen = {}
+
+    class Resp:
+        def __enter__(self): return self
+        def __exit__(self, *a): return False
+        def read(self): return b'{"id": "abc123"}'
+
+    def fake_urlopen(req, timeout=0):
+        seen.update(url=req.full_url, method=req.get_method(), body=json.loads(req.data))
+        return Resp()
+    monkeypatch.setattr(mailer.urllib.request, "urlopen", fake_urlopen)
+    ok, msg = mailer.send(cfg, "me@example.com", "Hello", "text", "<p>text</p>", [("NGP-0089.pdf", b"%PDF")])
+    assert ok and msg == "abc123"
+    assert seen["url"] == "https://api.resend.com/emails" and seen["method"] == "POST"
+    assert seen["body"]["to"] == ["me@example.com"] and seen["body"]["attachments"][0]["filename"] == "NGP-0089.pdf"
+
+
+def test_only_the_admin_sends_and_only_to_resend():
+    import pathlib
+    import re
+    root = pathlib.Path(__file__).resolve().parent.parent
+    m = (root / "mailer.py").read_text()
+    assert m.count("urlopen(") == 1 and 'RESEND_URL = "https://api.resend.com/emails"' in m
+    app = (root / "app.py").read_text()
+    assert app.count("mailer.send(") == 1
+    assert re.search(r'disabled=not \(ok and is_admin and confirm and send_to\)', app)

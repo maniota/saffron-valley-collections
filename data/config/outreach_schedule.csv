@@ -1,0 +1,6 @@
+days_from_due,step,subject
+-7,Invoice,"Invoice {invoice} from Saffron Valley Foods, due {due}"
+1,Friendly reminder,Reminder: invoice {invoice} was due on {due}
+7,Second reminder,Second reminder: invoice {invoice} is overdue
+14,Firm reminder,Payment overdue: invoice {invoice}
+30,Final notice,Final notice: invoice {invoice} is 30 days overdue

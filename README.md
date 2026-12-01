@@ -68,6 +68,8 @@ recon/
                        cash waterfall, DSO options (viz_view.html, D3)
   tally.py             Tally receipt entries + XML import file for an accountant to check and import (never posts)
 auth.py                sign-in: PBKDF2 password hashes from Streamlit Secrets, fail closed
+mailer.py              sends one email through Resend (the only network write; admin only, test mode by default)
+  recon/outreach.py    which email each open invoice is due (schedule) and the drafted text
   pipeline.py          files -> all outputs
 data/inputs/           the folder as received on 1 Dec (fallback when Drive is unreachable)
 data/supplementary/    Northstar 28 to 30 Nov from Meera's email
@@ -90,6 +92,27 @@ python scripts/hash_password.py reviewer      # prompts for the password, prints
 
 Paste the printed lines into the app's Secrets (Streamlit Cloud: app menu > Settings > Secrets), or locally into
 `.streamlit/secrets.toml` (gitignored).
+
+## Invoices and reminders by email (Resend)
+
+The **Invoices & reminders** tab lists, for every open invoice, which email is due: the invoice 7 days before its
+due date, then reminders 1, 7, 14 and 30 days after it (`data/config/outreach_schedule.csv`). Nothing is sent on
+its own. The admin picks a customer, reads and edits the drafted email (all their open invoices, any branch-invoice
+PDF attached), ticks a confirmation and clicks Send. Reviewers can see everything but can't send.
+
+Settings go in the app's Secrets, never in this repo:
+
+```toml
+[email]
+resend_api_key = "re_..."
+from = "Your Name <you@your-verified-domain.com>"
+test_mode = true                 # every email goes to test_recipient, never to the customer
+test_recipient = "you@your-verified-domain.com"
+```
+
+The sending domain must be verified in Resend. Customer addresses come from `data/config/customer_contacts.csv`
+(empty: the masters have contact names but no emails, and none are guessed). Keep `test_mode` on while the data
+is the dummy data.
 
 ## Run locally
 

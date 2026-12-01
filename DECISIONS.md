@@ -186,6 +186,12 @@ Releasing Rs 6,64,700 leaves Northstar at **Rs 11.96 L**, above the Rs 10 L floo
 - The sales register only contains invoices open at 1 Nov plus November's (the voucher numbers have gaps), so a 3-month DSO can't be computed from it.
 - Vidarbha's bounce charges (Rs 590) could be recovered by a debit note if policy allows.
 
+## 4a. Emails to customers (added after the brief)
+- The **Invoices & reminders** tab works out which email each open invoice is due: the invoice 7 days before the due date, then reminders 1, 7, 14 and 30 days after (the 30-day step is the stop-supply line). The schedule is a CSV, so Finance can change it.
+- **A person sends every email.** Only the admin can send, one previewed email at a time, after ticking "I've read this email". Nothing is sent on a timer. Emails move no money and touch no ledger.
+- **Test mode is on by default:** every email goes to the admin's own inbox, marked with the customer it was meant for. The customer masters have no email addresses, and the dummy domains may belong to real companies, so nothing goes to a customer until real addresses are added and test mode is switched off.
+- The sender address and API key live in the app's Secrets, not in the public repo.
+
 ## 4b. Known limits (found in code review, not fixed before the deadline)
 - When cash is short, the floor logic pays whatever fits in priority order; with a much higher floor it can defer an MSME bill while paying a smaller non-MSME one. It should defer from the lowest priority up and flag any deferral that makes a bill late.
 - "Receivables as of" other than 30 Nov is only partly supported: invoices after the cut-off are excluded and there's no division by zero, but the DSO plan's December dates are fixed.

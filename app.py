@@ -11,12 +11,13 @@ import pandas as pd
 import streamlit as st
 import streamlit.components.v1 as components
 
-from recon import dso_plan, exports, moneymap, tally, viz
+from recon import dso_plan, exports, moneymap, outreach, tally, viz
 from recon.loaders import RawFile, role_for
 from recon.pipeline import ROOT, compute, local_files, read_config, read_settings
 from recon.sources import drive_files
 from recon.text import inr
 import auth
+import mailer
 import ui
 
 DEFAULT_FOLDER = "https://drive.google.com/drive/folders/14PJncIOVyD0EqY2-jYVCexX4v53pYKIV"
@@ -271,6 +272,87 @@ def page_stop():
     v.columns = ["Customer", "What to do", "Overdue (₹)", "Net balance (₹)", "Oldest invoice, days late", "Why"]
     ui.table(v, badges={"What to do": ui.REC_TONE})
 
+# ---------------------------------------------------------------- 3b. outreach (invoices and reminders by email)
+def page_outreach():
+    st.subheader("Invoices and payment reminders")
+    sched = outreach.schedule_table(read_config("outreach_schedule.csv"))
+    when = lambda dd: (f"{-dd} days before due" if dd < 0 else "on the due date" if dd == 0  # noqa: E731
+                       else f"{dd} day{'s' if dd > 1 else ''} after due")
+    st.markdown("**The schedule:** " + "  →  ".join(f"**{r.step}** <span style='color:#6E6E73'>({when(r.days_from_due)})</span>"
+                                                     for r in sched.itertuples()), unsafe_allow_html=True)
+    st.caption("Change the days or wording in data/config/outreach_schedule.csv. Nothing is sent on its own: "
+               "the list shows what's due, and a person sends each email.")
+    today = datetime.now().date()
+    with st.expander("Customer email addresses (none are guessed)"):
+        contacts = st.data_editor(read_config("customer_contacts.csv") if len(read_config("customer_contacts.csv"))
+                                  else pd.DataFrame(columns=["customer_code", "email"]),
+                                  num_rows="dynamic", hide_index=True, width="stretch", key="contacts")
+        st.caption("Customer codes are in the customer master (C01, C02...). Saved for this session; to keep them, "
+                   "add them to data/config/customer_contacts.csv.")
+    plan = outreach.plan(o, today, sched, contacts.dropna(how="all").fillna(""))
+    due_now = plan[plan.step != ""]
+    soon = plan[(plan.step == "") & plan.next_on.notna() & (pd.to_datetime(plan.next_on) <= pd.Timestamp(today + timedelta(days=7)))]
+    ui.cards([
+        dict(label="Emails to send now", value=due_now.customer_code.nunique(), unit="customers", dot="red" if len(due_now) else "green",
+             sub=f"{len(due_now)} invoices have reached a step in the schedule"),
+        dict(label="Final notices", value=int((due_now.step == "Final notice").sum()), unit="invoices", dot="red",
+             sub="30 days or more past due, the stop-supply line"),
+        dict(label="Coming up this week", value=len(soon), unit="invoices",
+             sub="their next email falls in the next 7 days"),
+    ])
+    view = plan.copy()
+    view["Amount (₹)"] = view.amount.map(rs)
+    view["Due date"] = pd.to_datetime(view.due).dt.strftime("%d %b")
+    view["Days late"] = view.days_late.map(lambda x: f"{x} days late" if x > 0 else ("due today" if x == 0 else f"due in {-x} days"))
+    view["Email to send now"] = view.step.where(view.step != "", "–")
+    view["Next email"] = [f"{s} on {d:%d %b}" if s else "–" for s, d in zip(view.next_step, view.next_on, strict=True)]
+    view = view[["customer", "invoice", "Amount (₹)", "Due date", "Days late", "Email to send now", "Next email"]]
+    view.columns = ["Customer", "Invoice", "Amount (₹)", "Due date", "How late", "Email to send now", "Next email"]
+    ui.table(view, badges={"Email to send now": {"Final notice": "red", "Firm reminder": "orange", "Second reminder": "amber",
+                                                 "Friendly reminder": "blue", "Invoice": "green"}}, max_height=520)
+
+    st.markdown("### Write and send")
+    if not len(due_now):
+        st.caption("Nobody is due an email today.")
+        return
+    order = list(dict.fromkeys(due_now.customer_code))
+    names = {c: due_now[due_now.customer_code == c].customer.iloc[0] for c in order}
+    code = st.selectbox("Customer", order, format_func=lambda c: f"{short_name(names[c])} · "
+                        f"{due_now[due_now.customer_code == c].step.iloc[0]}", key="mail_cust")
+    e = outreach.compose(plan, code)
+    cfg = mailer.config(st)
+    ok, why = mailer.ready(cfg)
+    c1, c2 = st.columns([1, 1])
+    to = c1.text_input("Customer's email", e["to"], key=f"mail_to_{code}",
+                       help="From the customer email addresses above. None are guessed.")
+    subject = c2.text_input("Subject", e["subject"], key=f"mail_subj_{code}")
+    body = st.text_area("Message", e["text"], height=320, key=f"mail_body_{code}")
+    atts = outreach.attachments_for(e["invoices"], files)
+    st.caption("Attached: " + (", ".join(n for n, _ in atts) if atts else "nothing (Tally invoices are listed in the message)"))
+    send_to = mailer.recipient(cfg, to) if ok else ""
+    is_admin = user == "admin"
+    if not ok:
+        st.info(why)
+    elif cfg["test_mode"]:
+        st.info(f"Test mode is on: this email goes to {cfg['test_recipient']}, not to the customer.")
+    if not is_admin:
+        st.caption("Only the admin can send emails from this app.")
+    sent = st.session_state.setdefault("sent_mail", [])
+    confirm = st.checkbox(f"I've read this email. Send it to {send_to or 'the address above'}.", key=f"mail_ok_{code}",
+                          disabled=not (ok and is_admin))
+    if st.button("Send email", type="primary", icon=":material/send:",
+                 disabled=not (ok and is_admin and confirm and send_to) or len(sent) >= 25):
+        subj = f"[TEST for {e['customer']}{' <' + to + '>' if to else ''}] {subject}" if cfg["test_mode"] else subject
+        good, msg = mailer.send(cfg, send_to, subj, body, outreach.to_html(body), atts)
+        sent.append(dict(time=datetime.now().strftime("%H:%M"), customer=e["customer"], to=send_to, subject=subj,
+                         result=f"Sent ({msg})" if good else msg))
+        (st.success if good else st.error)(f"Sent to {send_to}." if good else msg)
+    if sent:
+        st.markdown("**Sent this session**")
+        ui.table(pd.DataFrame(sent).rename(columns={"time": "Time", "customer": "Customer", "to": "To",
+                                                    "subject": "Subject", "result": "Result"}))
+
+
 # ---------------------------------------------------------------- 4. payment run
 def page_payrun():
     st.subheader(f"Friday {s['run_date']:%d %b} payment run: PROPOSAL, nothing is paid from here")
@@ -438,7 +520,7 @@ def page_money_map():
 # ---------------------------------------------------------------- tabs along the top
 overview_cards()
 TABS = [("Bank credits", page_bank_credits), ("Who owes what", page_owed),
-        ("Stop supply?", page_stop), ("Friday payment run", page_payrun), ("DSO target", page_dso),
+        ("Stop supply?", page_stop), ("Invoices & reminders", page_outreach), ("Friday payment run", page_payrun), ("DSO target", page_dso),
         ("Data problems", page_issues), ("Downloads", page_downloads), ("Money map", page_money_map)]
 for tab, (_, render) in zip(st.tabs([name for name, _ in TABS]), TABS, strict=True):
     with tab:
