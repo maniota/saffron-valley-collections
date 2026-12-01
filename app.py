@@ -13,9 +13,9 @@ import pandas as pd
 import streamlit as st
 import streamlit.components.v1 as components
 
-from recon import dso_plan, exports, moneymap, viz
+from recon import dso_plan, exports, moneymap, tally, viz
 from recon.loaders import RawFile, role_for
-from recon.pipeline import ROOT, compute, local_files, read_settings
+from recon.pipeline import ROOT, compute, local_files, read_config, read_settings
 from recon.sources import drive_files
 from recon.text import inr
 import ui
@@ -159,7 +159,7 @@ def show_viz(data: dict, height: int) -> None:
     components.html(VIZ_PAGE.replace("__DATA__", js), height=height, scrolling=False)
 
 
-tabs = st.tabs(["Bank credits", "Who owes what", "Stop supply?", "Friday payment run", "DSO target",
+tabs = st.tabs(["Bank credits", "Post to Tally", "Who owes what", "Stop supply?", "Friday payment run", "DSO target",
                 "Data problems", "Downloads", "Money map"])
 
 # ---------------------------------------------------------------- 1. bank credits
@@ -191,8 +191,52 @@ with tabs[0]:
                "(TDS u/s 194Q, an approved credit note, an early-payment discount inside its window). Everything else "
                "goes to a person. Suggested matches are applied provisionally and flagged.")
 
-# ---------------------------------------------------------------- 2. ageing
+# ---------------------------------------------------------------- 1b. Tally entries (prepared, never posted)
 with tabs[1]:
+    st.subheader("Tally entries for November's bank credits")
+    st.caption("The app prepares the entries; your accountant checks them and imports the file into Tally "
+               "(TallyPrime: Gateway of Tally > Import > Transactions). Nothing is sent to Tally from here.")
+    led = tally.ledgers(read_config("tally_ledgers.csv"))
+    ents = tally.entries(o, led)
+    grid = pd.DataFrame([{
+        "Include": e["ready"], "Date": f"{e['date']:%d %b}", "Bank": f"{e['bank']} · {e['ref']}", "Amount (₹)": rs(e["amount"]),
+        "Credited to": e["party"], "Status": e["status"],
+        "Entry": tally.summary(e), "Do first in Tally": "; ".join(e["first"]), "Note": e.get("note", "")} for e in ents])
+    ready_n = int(grid.Include.sum())
+    ui.cards([
+        dict(label="Ready to post", value=ready_n, unit=f"of {len(ents)}", dot="green",
+             sub="Matched receipts and non-customer credits, ticked below"),
+        dict(label="Waiting for a person", value=len(ents) - ready_n, dot="red",
+             sub="Unticked. Tick one only after someone has answered its question"),
+        dict(label="Do first in Tally", value=len({f for e in ents if e["ready"] for f in e["first"]}), dot="orange",
+             sub="Branch invoices and late credit notes to enter before importing"),
+    ])
+    widths = {"Date": 64, "Bank": 108, "Amount (₹)": 96, "Credited to": 150, "Status": 120, "Entry": 330,
+              "Do first in Tally": 170, "Note": 180}
+    rh = ui.wrap_row_height(grid, {c: widths[c] for c in ["Bank", "Credited to", "Status", "Entry", "Do first in Tally", "Note"]})
+    edited = st.data_editor(
+        grid, hide_index=True, width="stretch", key="tally_grid", row_height=rh, height=min(40 + rh * len(grid), 1300),
+        disabled=[c for c in grid.columns if c != "Include"],
+        column_config={"Include": st.column_config.CheckboxColumn("Include", width=84),
+                       **{c: st.column_config.TextColumn(c, width=w) for c, w in widths.items()}})
+    chosen = [e for e, inc in zip(ents, edited.Include) if inc]
+    st.caption("The bounced cheque isn't listed: the deposit and its return cancel out. "
+               "Ledger names come from data/config/tally_ledgers.csv and must match the names in your Tally exactly.")
+    firsts = sorted({f for e in chosen for f in e["first"]})
+    if firsts:
+        st.warning("**Before importing, do these in Tally:** " + " · ".join(firsts))
+    total = sum(e["amount"] for e in chosen)
+    c1, c2, c3 = st.columns([1.4, 1, 1])
+    c1.markdown(f"**{len(chosen)} entries · {rs(total)}** selected")
+    c2.download_button("Download Tally import file (XML)", tally.to_xml(chosen, led["company"]).encode(),
+                       file_name="tally_receipts_nov2026.xml", mime="application/xml", disabled=not chosen, width="stretch")
+    c3.download_button("Download the entries (CSV)", tally.lines_table(chosen).to_csv(index=False).encode(),
+                       file_name="tally_entries_nov2026.csv", mime="text/csv", disabled=not chosen, width="stretch")
+    with st.expander("See every debit and credit line"):
+        st.dataframe(tally.lines_table(chosen), hide_index=True, width="stretch")
+
+# ---------------------------------------------------------------- 2. ageing
+with tabs[2]:
     st.subheader(f"Who owes what, as of {as_of:%d %b %Y}")
     held = age[age.bucket == "Unapplied credit"]
     ui.cards([
@@ -230,7 +274,7 @@ with tabs[1]:
         st.markdown(cur(exports.bridge_markdown(o)))
 
 # ---------------------------------------------------------------- 3. stop supply
-with tabs[2]:
+with tabs[3]:
     st.subheader("Who to stop supplying from Monday")
     st.caption(f"Rule: stop when an undisputed invoice is more than {s['stop_days']} days past due, or a cheque bounced "
                f"and anything is overdue. Key accounts are escalated, not stopped automatically. Your decision, not the app's.")
@@ -239,12 +283,12 @@ with tabs[2]:
     v["why"] = v.why.map(cur)
     v["overdue"] = v.overdue.map(rs)
     v["net_balance"] = v.net_balance.map(rs)
-    v.columns = ["Customer", "Recommendation", "Overdue", "Net balance", "Max days past due", "Why"]
-    st.dataframe(v.style.apply(ui.badge_styler(ui.REC_TONE), subset=["Recommendation"]),
+    v.columns = ["Customer", "What to do", "Overdue (₹)", "Net balance (₹)", "Oldest invoice, days late", "Why"]
+    st.dataframe(v.style.apply(ui.badge_styler(ui.REC_TONE), subset=["What to do"]),
                  hide_index=True, width="stretch", column_config={"Why": st.column_config.TextColumn(width="large")})
 
 # ---------------------------------------------------------------- 4. payment run
-with tabs[3]:
+with tabs[4]:
     st.subheader(f"Friday {s['run_date']:%d %b} payment run: PROPOSAL, nothing is paid from here")
     below = cash["closing_if_holds_released"] < cash["floor"]
     n_pay = int((pr.action == "Pay").sum())
@@ -286,7 +330,7 @@ with tabs[3]:
                "earlier to take a discount), never past it.")
 
 # ---------------------------------------------------------------- 5. DSO
-with tabs[4]:
+with tabs[5]:
     st.subheader("DSO: can we reach 25 days by 31 December?")
     st.markdown(cur(exports.dso_markdown(o)))
     st.divider()
@@ -345,7 +389,7 @@ with tabs[4]:
                f"{rs(parts['overdue'])} overdue not collected · {rs(parts['december'])} of December's own invoices.")
 
 # ---------------------------------------------------------------- 6. issues
-with tabs[5]:
+with tabs[6]:
     st.subheader("Problems found in the data")
     iss = pd.DataFrame(o.inputs.issues)
     if len(iss):
@@ -360,13 +404,13 @@ with tabs[5]:
     st.caption("Files read: " + ", ".join(f"{n} [{r or 'ignored'}]" for n, r, _ in o.inputs.files))
 
 # ---------------------------------------------------------------- 7. downloads
-with tabs[6]:
+with tabs[7]:
     st.subheader("Downloads")
     for name, df in exports.all_exports(o).items():
         st.download_button(f"Download {name}", df.to_csv(index=False).encode(), file_name=name, mime="text/csv")
 
 # ---------------------------------------------------------------- 7. money map
-with tabs[7]:
+with tabs[8]:
     st.subheader("The whole month on one page")
     st.caption("Every November line in both bank accounts. Built from the same data as the other tabs, so it changes "
                "when they do.")

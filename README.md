@@ -66,6 +66,7 @@ recon/
   moneymap.py          every bank line shaped for the money map: money in -> accounts -> money out (moneymap_view.html, D3)
   viz.py               data for the visual at the top of each tab: payer cards for bank credits, who-owes bars, stop-line bars,
                        cash waterfall, DSO options (viz_view.html, D3)
+  tally.py             Tally receipt entries + XML import file for an accountant to check and import (never posts)
   pipeline.py          files -> all outputs
 data/inputs/           the folder as received on 1 Dec (fallback when Drive is unreachable)
 data/supplementary/    Northstar 28 to 30 Nov from Meera's email

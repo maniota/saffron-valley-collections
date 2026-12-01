@@ -112,43 +112,43 @@ function owed() {
 // ------------------------------------------------------------------ stop line
 function risk() {
   const P = [...D.points].sort((a, b) => b.dpd - a.dpd || b.overdue - a.overdue);
-  card.innerHTML = head("Who's close to the stop line", `Left: how late their oldest unpaid invoice is · right: how much is late · past ${D.stop_days} days is the stop zone · hover for the reason`,
-    legend([["#FF3B30", "stop"], ["#FF9500", "escalate"], ["#FFCC00", "watch"], ["#34C759", "OK"]], true)) + `<svg id="s"></svg><div class="chips" id="c"></div>`;
+  card.innerHTML = head("Customers with overdue invoices", `Supply stops when an invoice is more than ${D.stop_days} days late · hover a row for the reason`, "") +
+    `<svg id="s"></svg><div class="chips" id="c"></div>`;
   const cv = document.createElement("canvas").getContext("2d"), mw = (txt, f) => (cv.font = f, cv.measureText(txt).width);
-  const w = W(), top = 50, rowH = 56, H = top + rowH * P.length + 30, bh = 18;
-  const nameW = Math.ceil(d3.max(P, p => Math.max(mw(p.name, "700 13.5px -apple-system, Inter, sans-serif"), mw(p.sub, "500 11.5px -apple-system, Inter, sans-serif")))) + 26;
-  const chipW = Math.ceil(d3.max(P, p => mw(p.rec, "700 11.5px -apple-system, Inter, sans-serif"))) + 30;
-  const gap = 34, avail = w - nameW - chipW - gap * 2, aW = Math.max(330, avail * .64), bW = Math.max(150, avail - aW);
+  const w = W(), top = 60, rowH = 50, H = top + rowH * P.length + 30, bh = 16;
+  const nameW = Math.max(150, Math.ceil(d3.max(P, p => Math.max(mw(p.name, "700 13.5px -apple-system, Inter, sans-serif"), mw(p.held ? p.sub : "", "500 11.5px -apple-system, Inter, sans-serif"))))) + 28;
+  const chipW = Math.max(130, Math.ceil(d3.max(P, p => mw(p.rec, "700 12px -apple-system, Inter, sans-serif"))) + 30);
+  const gap = 36, avail = w - nameW - chipW - gap * 2, aW = Math.max(300, avail * .6), bW = Math.max(150, avail - aW);
   const ax0 = nameW, bx0 = ax0 + aW + gap, maxD = Math.max(D.stop_days + 15, d3.max(P, p => p.dpd) + 6);
-  const x = d3.scaleLinear().domain([0, maxD]).range([ax0, ax0 + aW - 200]);
-  const xb = d3.scaleLinear().domain([0, d3.max(P, p => p.overdue)]).range([bx0, bx0 + bW - 90]);
+  const x = d3.scaleLinear().domain([0, maxD]).range([ax0, ax0 + aW - 80]);
+  const xb = d3.scaleLinear().domain([0, d3.max(P, p => p.overdue)]).range([bx0, bx0 + bW - 96]);
   const svg = d3.select("#s").attr("width", w).attr("height", H);
-  const cap = (tx, x0, txt) => svg.append("text").attr("x", x0).attr("y", 16).attr("font-size", 11).attr("font-weight", 700).attr("letter-spacing", ".06em").attr("fill", "#86868B").text(txt);
-  cap(0, ax0, "HOW LATE"); cap(0, bx0, "HOW MUCH IS LATE");
+  // column headers: bold, plain words, with units
+  const hd = (x0, txt, anchor) => svg.append("text").attr("x", x0).attr("y", 18).attr("text-anchor", anchor || "start").attr("font-size", 13).attr("font-weight", 700).attr("fill", "#1D1D1F").text(txt);
+  hd(12, "Customer"); hd(ax0, "Days late (oldest unpaid invoice)"); hd(bx0, "Overdue amount (₹)"); hd(w - chipW / 2, "What to do", "middle");
+  svg.append("line").attr("x1", 0).attr("x2", w).attr("y1", 28).attr("y2", 28).attr("stroke", "rgba(0,0,0,.08)");
   // the stop zone, once, behind every row
-  svg.append("rect").attr("x", x(D.stop_days)).attr("y", top - 8).attr("width", x(maxD) - x(D.stop_days)).attr("height", rowH * P.length + 8).attr("rx", 12).attr("fill", "rgba(255,59,48,.07)");
-  svg.append("line").attr("x1", x(D.stop_days)).attr("x2", x(D.stop_days)).attr("y1", top - 14).attr("y2", top + rowH * P.length).attr("stroke", "#FF3B30").attr("stroke-width", 1.6).attr("stroke-dasharray", "5 4");
-  svg.append("text").attr("x", x(D.stop_days)).attr("y", top - 20).attr("text-anchor", "middle").attr("font-size", 11.5).attr("font-weight", 700).attr("fill", "#C4000F").text(`stop line · ${D.stop_days} days`);
-  P.forEach((p, i) => { const t = T[p.tone] || T.gray, cy = top + i * rowH + rowH / 2;
-    const g = svg.append("g").attr("class", "hit").on("mousemove", e => show(e, `<b>${esc(p.name)}</b> · ${esc(p.rec)}<br>${R(p.overdue)} late, oldest invoice ${p.dpd} days past due<br><span class="k">owes ${R(p.owed)} in total${p.net < p.owed - 1 ? ` · net ${R(p.net)}` : ""}</span><br>${esc(p.why)}`)).on("mouseleave", hide);
-    g.append("rect").attr("x", 0).attr("y", cy - rowH / 2 + 3).attr("width", w).attr("height", rowH - 6).attr("rx", 14).attr("fill", i % 2 ? "transparent" : "rgba(118,118,128,.04)");
-    g.append("text").attr("x", 12).attr("y", cy - 2).attr("font-size", 13.5).attr("font-weight", 700).text(p.name);
-    g.append("text").attr("x", 12).attr("y", cy + 15).attr("font-size", 11.5).attr("fill", "#86868B").text(p.sub);
-    // how late: a track to the end of the scale, filled up to their days
+  svg.append("rect").attr("x", x(D.stop_days)).attr("y", top - 4).attr("width", x(maxD) - x(D.stop_days)).attr("height", rowH * P.length).attr("rx", 10).attr("fill", "rgba(255,59,48,.07)");
+  svg.append("line").attr("x1", x(D.stop_days)).attr("x2", x(D.stop_days)).attr("y1", top - 6).attr("y2", top + rowH * P.length - 4).attr("stroke", "#FF3B30").attr("stroke-width", 1.6).attr("stroke-dasharray", "5 4");
+  P.forEach((p, i) => { const t = T[p.tone] || T.gray, cy = top + i * rowH + rowH / 2 - 4;
+    const g = svg.append("g").attr("class", "hit").on("mousemove", e => show(e, `<b>${esc(p.name)}</b> · ${esc(p.rec)}<br>${R(p.overdue)} overdue · oldest invoice ${p.dpd} days late<br><span class="k">owes ${R(p.owed)} in total</span><br>${esc(p.why)}`)).on("mouseleave", hide);
+    g.append("rect").attr("x", 0).attr("y", cy - rowH / 2 + 3).attr("width", w).attr("height", rowH - 6).attr("rx", 12).attr("fill", i % 2 ? "transparent" : "rgba(118,118,128,.04)");
+    g.append("text").attr("x", 12).attr("y", p.held ? cy - 2 : cy + 5).attr("font-size", 13.5).attr("font-weight", 700).text(p.name);
+    if (p.held) g.append("text").attr("x", 12).attr("y", cy + 14).attr("font-size", 11.5).attr("fill", "#86868B").text(p.sub);
     g.append("rect").attr("x", ax0).attr("y", cy - bh / 2).attr("width", x(maxD) - ax0).attr("height", bh).attr("rx", bh / 2).attr("fill", "rgba(118,118,128,.09)");
     g.append("rect").attr("x", ax0).attr("y", cy - bh / 2).attr("width", Math.max(bh, x(p.dpd) - ax0)).attr("height", bh).attr("rx", bh / 2).attr("fill", t[1]).attr("fill-opacity", .9);
-    const past = p.dpd - D.stop_days, lab = g.append("text").attr("x", x(maxD) + 10).attr("y", cy + 4.5).attr("font-size", 12.5).attr("font-weight", 700).attr("fill", t[0]).text(`${p.dpd} days`);
-    lab.append("tspan").attr("font-weight", 500).attr("fill", "#86868B").text(past > 0 ? ` · ${past} past the line` : ` · ${-past} to go`);
-    // how much: amount bar on its own scale
+    g.append("text").attr("x", x(maxD) + 10).attr("y", cy + 4.5).attr("font-size", 13).attr("font-weight", 700).attr("fill", t[0]).text(`${p.dpd} days`);
     g.append("rect").attr("x", bx0).attr("y", cy - bh / 2).attr("width", Math.max(4, xb(p.overdue) - bx0)).attr("height", bh).attr("rx", 6).attr("fill", t[1]).attr("fill-opacity", .45);
-    g.append("text").attr("x", xb(p.overdue) + 9).attr("y", cy + 4.5).attr("font-size", 12.5).attr("font-weight", 700).text(p.overdue >= 1e5 ? L(p.overdue) : R(p.overdue));
-    // what to do
+    g.append("text").attr("x", xb(p.overdue) + 9).attr("y", cy + 4.5).attr("font-size", 13).attr("font-weight", 700).text(R(p.overdue));
     g.append("rect").attr("x", w - chipW).attr("y", cy - 12).attr("width", chipW).attr("height", 24).attr("rx", 12).attr("fill", t[1]).attr("fill-opacity", .16);
-    g.append("text").attr("x", w - chipW / 2).attr("y", cy + 4).attr("text-anchor", "middle").attr("font-size", 11.5).attr("font-weight", 700).attr("fill", t[0]).text(p.rec); });
-  svg.append("g").attr("class", "axis").attr("transform", `translate(0,${top + rowH * P.length + 4})`)
-    .call(d3.axisBottom(x).tickValues(d3.range(0, maxD + 1, 15)).tickFormat(d => d + " days").tickSize(0).tickPadding(8)).select(".domain").remove();
-  document.getElementById("c").innerHTML = `<span class="chip green"><b>Nothing overdue:</b></span>` + D.calm.map(c =>
-    `<span class="chip ${c.tone === "purple" ? "purple" : ""}">${esc(c.name)} <span class="w">· owes ${L(c.owed)}${c.tone === "purple" ? " · verify, not in master" : ""}</span></span>`).join("");
+    g.append("text").attr("x", w - chipW / 2).attr("y", cy + 4).attr("text-anchor", "middle").attr("font-size", 12).attr("font-weight", 700).attr("fill", t[0]).text(p.rec); });
+  const ax = top + rowH * P.length;
+  svg.append("g").attr("class", "axis").attr("transform", `translate(0,${ax})`)
+    .call(d3.axisBottom(x).tickValues(d3.range(0, maxD + 1, 15)).tickFormat(d => d + " days").tickSize(0).tickPadding(6)).select(".domain").remove();
+  svg.append("text").attr("x", x(D.stop_days)).attr("y", top - 12).attr("text-anchor", "middle").attr("font-size", 11.5).attr("font-weight", 700).attr("fill", "#C4000F").text(`stop line: ${D.stop_days} days`);
+  svg.attr("height", ax + 26);
+  document.getElementById("c").innerHTML = `<span class="chip green"><b>No overdue invoices:</b></span>` + D.calm.map(c =>
+    `<span class="chip ${c.tone === "purple" ? "purple" : ""}">${esc(c.name)} <span class="w">· owes ${R(c.owed)}${c.tone === "purple" ? " · not in the customer master, verify" : ""}</span></span>`).join("");
 }
 
 // ------------------------------------------------------------------ payment-run waterfall

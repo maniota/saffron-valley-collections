@@ -1,0 +1,8 @@
+key,ledger,note
+company,Saffron Valley Foods Pvt Ltd,Company name exactly as in Tally
+bank:Northstar,Northstar Bank Current A/c,Bank ledger for the Northstar current account
+bank:Coastal,Coastal Bank Collections A/c,Bank ledger for the Coastal collections account
+tds,TDS Receivable (194Q),TDS customers deduct u/s 194Q
+discount,Discount Allowed,Early-payment discounts customers earned
+interest,Bank Interest Received,Interest credited by the bank
+tax_refund,Tax Refund Received,Tax refunds from the government

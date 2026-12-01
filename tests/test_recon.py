@@ -137,3 +137,22 @@ def test_dso_discount_scenarios(o):
     assert s["Metro settles its November invoice early for 1%"]["dso_31dec"] == 24.3
     assert abs(P.breakeven_uptake(o, "all") - 0.70) < 0.01          # 70% of December billing must take 2/10
     assert round(P.annualised(2, 20) * 100, 1) == 37.2               # 2/10 net 30 = 37% a year
+
+
+def test_tally_entries_are_prepared_not_posted(o):
+    """Every proposed voucher balances; only settled credits are ticked; branch invoices and the late credit
+    note are flagged to do first; the bounced cheque is left out; the XML is well-formed."""
+    import xml.dom.minidom
+    from recon import tally
+    ents = tally.entries(o)
+    assert all(tally.balanced(e) for e in ents)
+    by = {e["ref"]: e for e in ents}
+    assert "NSB-005" not in by                                  # bounced cheque: deposit and return cancel
+    assert not any(e["ready"] for e in ents if e["status"] == "Needs a person")
+    assert by["CSB-001"]["first"] == ["Create branch invoice NGP-0087 in Tally"]
+    assert by["NSB-017"]["first"] == ["Enter credit note CN-0042 against INV-0995"]
+    deccan = {l[0]: l[2] for l in by["NSB-009"]["lines"]}
+    assert deccan["TDS Receivable (194Q)"] == 250 and deccan["Deccan Retail Chain Ltd"] == 262500
+    assert by["CSB-005"]["vtype"] == "Contra"
+    doc = xml.dom.minidom.parseString(tally.to_xml([e for e in ents if e["ready"]], "Saffron Valley Foods Pvt Ltd"))
+    assert len(doc.getElementsByTagName("VOUCHER")) == sum(e["ready"] for e in ents)

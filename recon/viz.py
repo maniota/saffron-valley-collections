@@ -125,6 +125,7 @@ def risk(o, stop_days: int) -> dict:
             sub = ""
         d = dict(name=short(c.customer, 28), overdue=round(c.overdue, 2), dpd=int(c.max_days_past_due or 0),
                  owed=round(c.total_owed, 2), net=round(c.net_balance, 2), rec=c.recommendation, sub=sub,
+                 held=bool(c.unapplied_credit > TOL),
                  tone=REC_TONE.get(c.recommendation, "gray"), why=_clean(c.why))
         (pts if c.overdue > TOL else calm).append(d)
     return dict(type="risk", points=pts, calm=calm, stop_days=stop_days)
