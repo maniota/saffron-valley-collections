@@ -44,7 +44,7 @@ CSS = f"""
 }}
 header[data-testid="stHeader"] {{ background: rgba(245,245,247,.55); backdrop-filter: blur(20px) saturate(180%);
   -webkit-backdrop-filter: blur(20px) saturate(180%); }}
-.block-container {{ padding-top: 5rem; padding-left: 2.4rem; padding-right: 2.4rem; max-width: 1440px; }}
+.block-container {{ padding-top: 5rem; max-width: 1380px; }}
 h1, h2, h3, [data-testid="stHeading"] * {{ letter-spacing: -.022em; color: var(--ink); }}
 h3 {{ font-weight: 650 !important; font-size: 1.35rem !important; }}
 
