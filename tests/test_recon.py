@@ -182,6 +182,7 @@ def test_sign_in_checks_hashes_and_fails_closed():
     assert auth.check(users, "reviewer", "correct horse battery")
     assert auth.check(users, " Reviewer ", "correct horse battery")          # username is case/space-insensitive
     assert not auth.check(users, "reviewer", "correct horse batter")
+    assert auth.check(users, "reviewer", "correct horse battery \n")       # copy-paste whitespace is forgiven
     assert not auth.check(users, "someone", "correct horse battery")
     assert not auth.check({}, "reviewer", "correct horse battery")           # nobody configured: locked
     assert not auth.verify("x", "md5$1$00$00") and not auth.verify("x", "garbage")

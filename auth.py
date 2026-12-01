@@ -45,7 +45,8 @@ _DUMMY = hash_password(secrets.token_hex(8))
 
 def check(users: dict, username: str, password: str) -> bool:
     stored = users.get((username or "").strip().lower())
-    ok = verify(password or "", stored or _DUMMY)
+    # spaces or a line break picked up when copying the password are ignored (the passwords never contain them)
+    ok = verify((password or "").strip(), stored or _DUMMY)
     return bool(stored) and ok
 
 
