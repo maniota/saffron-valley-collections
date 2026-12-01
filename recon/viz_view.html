@@ -180,7 +180,7 @@ function credits() {
   const keys = D.groups.map(g => `<span style="--c:${C[g.tone][1]}"><b>${g.n}</b> ${esc(g.label).toLowerCase()}</span>`).join("");
   const rows = D.issues.map((x, k) => `<div class="item" data-ref="${esc(x.ref)}" style="--c:${C[x.tone][1]};--i:${k}">` +
     `<div class="row" role="button" tabindex="0" aria-expanded="false"><span class="a">${R(x.amount)}</span><span class="n">${esc(x.who)}</span>` +
-    `<span class="i">${esc(x.issue)}</span><span class="end"><span class="chev">${CHEV}</span></span></div>` +
+    `<span class="i">${esc(x.issue)}</span><span class="end"><span class="chev">›</span></span></div>` +
     `<div class="det"><div class="k">${esc(x.date)} · ${esc(x.bank)} · ${esc(x.ref)}${x.invoices ? " → " + esc(x.invoices) : ""}</div>` +
     `<div>${esc(x.full)}</div><div class="todo2"><b>What to do:</b> ${esc(x.todo)}</div></div></div>`).join("");
   const clean = D.clean.map(c => `<span class="chip green">${esc(c.name)} <span class="w">· ${L(c.total)}</span></span>`).join("");
