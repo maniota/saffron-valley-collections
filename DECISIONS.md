@@ -31,7 +31,7 @@ I agree with the goal and not with the method.
   - Someone calls the owner on a number already on file and asks him to read out his account. If it's the old a/c 4410 (paid fine on 1 Nov), pay there and reset the master, which wrongly says 9921.
   - Recording that call (`vendor_bank_verifications.csv`, or the sidebar table) releases B-506 into the run, paid to the verified account. A test covers this.
   - The warning went to Meera as an urgent note straight away, not saved for the video (`brief/message_to_meera_2.md`). "Pay him today" means someone could pay the wrong account today.
-- **Cash:** adding Sharma takes Northstar to Rs 9.94 L, below the Rs 10 L floor. With a **Rs 2 L sweep from Coastal** (a setting), everything is paid, including Kisan's discount, and Northstar stays above Rs 10 L. Without the sweep, the tool would defer Kisan and lose the Rs 4,800 discount, rather than breach the floor.
+- **Cash:** adding Sharma takes Northstar to Rs 10.32 L, still above the Rs 10 L floor, but with only Rs 32,051 of headroom. No other debits are assumed before Friday. If one is due (Northstar had an electricity ACH of Rs 38,210 on 4 Nov; nobody has confirmed one for 4 Dec), add it in the sidebar: the tool then shows the shortfall and the Coastal sweep needed, and without a sweep it defers the lowest-priority bill rather than breach the floor.
 - B-514 (Rs 98,000, due 21 Dec) stays on hold until the same call-back, then is paid on time in the 18 Dec run.
 
 ---
@@ -132,7 +132,7 @@ Sales said everyone is fine. That's not right for Vidarbha or Metro.
 - **Suggested board line:** *"25 days on 31 December is reachable only if Metro, Kaveri and Nandi settle their November invoices early for a 1% discount (about Rs 6,000) and the Rs 4.2 L overdue is collected. Without that, DSO holds in the mid-30s. To keep it at 25 after December, we need shorter terms for key accounts from January."*
 
 ### Q5. Friday payment run (proposal)
-Northstar: Rs 18,60,750.55 on 30 Nov, less an estimated Rs 38,210 electricity on 4 Dec.
+Northstar: Rs 18,60,750.55 on 30 Nov. No other debits are assumed before the run; any known one can be added in the sidebar.
 
 | Bill | Vendor | Action | Amount | Why |
 |---|---|---|---:|---|
@@ -147,7 +147,7 @@ Northstar: Rs 18,60,750.55 on 30 Nov, less an estimated Rs 38,210 electricity on
 | B-509 | Deccan Logistics | Exclude | 42,500 | **Duplicate** of B-508 (same invoice DL/1187) |
 | B-510 | Bharat Cartons | Exclude | 1,26,000 | Not approved. Due 29 Dec. |
 
-Releasing Rs 6,64,700 leaves Northstar at **Rs 11.58 L**, above the Rs 10 L floor. Paying Sharma as well takes it to Rs 9.94 L, below the floor. **Sweep Rs 2 L back from Coastal (Rs 8.76 L) first.** With the sweep, all five are paid and Northstar ends at Rs 11.94 L.
+Releasing Rs 6,64,700 leaves Northstar at **Rs 11.96 L**, above the Rs 10 L floor. Paying Sharma as well leaves **Rs 10.32 L**: still above the floor, so no sweep is needed. The margin is thin (Rs 32,051): one unplanned debit, such as a repeat of November's Rs 38,210 electricity ACH, would take it below. Confirm before Friday; if anything is due, add it in the sidebar and the tool suggests the sweep from Coastal (Rs 8.76 L).
 
 ---
 
@@ -173,10 +173,10 @@ Releasing Rs 6,64,700 leaves Northstar at **Rs 11.58 L**, above the Rs 10 L floo
 | Already paid | Bill amount + vendor name + PO or vendor-invoice reference found in a bank debit | B-503 and B-512 match on all three | none |
 | GRN short receipt | Pay received quantity pro rata (46/50) | Pay for what we received; hold the rest | none |
 | Kisan discount | 2% of invoice value if paid within 10 days of bill date | The master says "2% if paid within 10 days" | `vendor_master.csv` |
-| Cash floor | Northstar >= Rs 10 L after the run, net of the expected electricity debit (Rs 38,210, as in Nov) | Meera's rule. The electricity is an estimate. | `settings.csv`, `expected_outflows.csv` |
+| Cash floor | Northstar >= Rs 10 L after the run. No other debits assumed | Meera's rule. Only debits someone confirms are added (sidebar or `expected_outflows.csv`). | `settings.csv`, `expected_outflows.csv` |
 | "Year end" | Indian FY ends 31 Mar; 31 Dec is a reporting date | Stretching payables at a quarter-end is window dressing, and MSME dues >45 days must be disclosed anyway | none |
 | Bank-change control | Any bank change in the last 90 days holds the vendor until a call-back on a number already on file is recorded. A lookalike email domain is flagged as likely fraud. A CFO instruction to "use the new details" doesn't override this. | Standard AP control; the 1 Dec pressure is exactly the scenario it exists for | `vendor_bank_verifications.csv` or the sidebar |
-| Coastal sweep | None assumed; recommended Rs 2 L | Moving money is Finance's decision. The tool shows the shortfall and the suggested amount. | `settings.csv` `sweep_from_coastal` or the sidebar |
+| Coastal sweep | None assumed; none needed on the data as it stands | Moving money is Finance's decision. If a known debit is added and cash falls short, the tool shows the shortfall and the suggested amount. | `settings.csv` `sweep_from_coastal` or the sidebar |
 
 ---
 

@@ -116,7 +116,6 @@ def test_sharma_released_only_to_verified_account():
     import pandas as pd
     from recon.pipeline import read_settings
     s = read_settings()
-    s["sweep"] = 200000
     ver = pd.DataFrame([dict(vendor_code="V02", account_last4="4410", verified_by="Meera Iyer",
                              verified_on="2026-12-01", method="call-back to owner on number on file")])
     o2 = compute(default_files(), settings=s, overrides={"vendor_bank_verifications.csv": ver})
@@ -124,7 +123,7 @@ def test_sharma_released_only_to_verified_account():
     assert p.loc["B-506", "action"] == "Pay" and "4410" in p.loc["B-506", "pay_to"]
     assert "NOT the master" in p.loc["B-506", "checks"]          # master still says 9921: correct it
     assert (p[p.action == "Pay"].northstar_after.astype(float) >= 1000000).all()
-    assert p.loc["B-515", "action"] == "Pay"                     # sweep keeps the Kisan discount
+    assert p.loc["B-515", "action"] == "Pay"                     # Kisan's discount kept, no sweep needed
 
 
 def test_dso_discount_scenarios(o):
@@ -251,3 +250,18 @@ def test_problem_list_is_one_plain_line_each(o):
     assert ("Patil & Sons", "Paid INV-1012 twice (06 Nov and 20 Nov)") in lines
     assert ("Vidarbha Trading Co", "INV-1011 is 36 days late (past the stop line)") in lines
     assert all(len(r["what"]) <= 80 for r in p["rows"])          # short enough to read at a glance
+
+
+def test_no_debits_are_assumed(o):
+    """Nothing in the brief or the data says what leaves Northstar before Friday, so nothing is assumed."""
+    assert o.cash["expected_outflows"] == 0
+    assert round(o.cash["closing"]) == 1196051 and round(o.cash["closing_if_holds_released"]) == 1032051
+    assert o.cash["sweep_needed"] == 0
+
+
+def test_a_known_debit_added_by_a_person_is_used():
+    import pandas as pd
+    from recon.pipeline import compute, default_files, read_settings
+    known = pd.DataFrame([dict(date="2026-12-04", description="Electricity", amount="38,210", basis="confirmed by AP")])
+    o = compute(default_files(), read_settings(), overrides={"expected_outflows.csv": known})
+    assert o.cash["expected_outflows"] == 38210 and o.cash["sweep_needed"] > 0     # Sharma would breach the floor

@@ -78,6 +78,11 @@ with st.sidebar:
                "for the change).")
     verifs = st.data_editor(pd.read_csv(ROOT / "data/config/vendor_bank_verifications.csv", dtype=str),
                             num_rows="dynamic", width="stretch", hide_index=True, key="verifs")
+    st.caption("Other debits due from Northstar before the run. None are assumed: add only ones you know about.")
+    outflows = st.data_editor(pd.read_csv(ROOT / "data/config/expected_outflows.csv", dtype=str),
+                              num_rows="dynamic", width="stretch", hide_index=True, key="outflows",
+                              column_config={"date": st.column_config.TextColumn("Date (YYYY-MM-DD)"),
+                                             "amount": st.column_config.TextColumn("Amount (₹)")})
     with st.expander("Settings"):
         s = read_settings()
         s["as_of"] = st.date_input("Receivables as of", s["as_of"])
@@ -120,7 +125,8 @@ for u in uploads or []:
 ui.loading(loader, 1, "Matching bank credits to invoices",
            f"{len(files)} files · scanned invoices are read once, then remembered", first=not shown)
 overrides = {"credit_note_approvals.csv": cn_appr.dropna(how="all").fillna(""),
-             "vendor_bank_verifications.csv": verifs.dropna(how="all").fillna("")}
+             "vendor_bank_verifications.csv": verifs.dropna(how="all").fillna(""),
+             "expected_outflows.csv": outflows.dropna(how="all").fillna("")}
 try:
     o = compute(files, settings=s, overrides=overrides)
 except Exception as e:  # one bad file shouldn't take the page down: fall back to the bundled copy, loudly
@@ -319,7 +325,8 @@ def page_payrun():
     n_pay = int((pr.action == "Pay").sum())
     ui.cards([
         dict(label=f"Northstar on {cash['opening_date']:%d %b}", value=lakh_num(cash["opening"]), unit="L",
-             sub=f"Less {rs(cash['expected_outflows'])} expected debits before the run"),
+             sub=(f"Less {rs(cash['expected_outflows'])} of debits you added before the run" if cash["expected_outflows"]
+                  else "No other debits assumed before the run (add any you know of in the sidebar)")),
         dict(label="Release in this run", value=lakh_num(cash["pay_total"]), unit="L", dot="green",
              sub=f"{n_pay} bills · saves {rs(cash['discount_total'])} in discounts"),
         dict(label="Northstar after run", value=lakh_num(cash["closing"]), unit="L", tone="accent",

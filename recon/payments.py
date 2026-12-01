@@ -14,7 +14,7 @@ from datetime import timedelta
 
 import pandas as pd
 
-from .text import name_tokens, norm_text, to_date, tokens_cover
+from .text import amt, name_tokens, norm_text, to_date, tokens_cover
 
 
 def _domain(s: str) -> str:
@@ -190,9 +190,10 @@ def payment_run(inputs, vend_ov: pd.DataFrame, outflows: pd.DataFrame, settings:
     opening_date = ns.iloc[-1].date if len(ns) else as_of
     exp = outflows.copy()
     exp_total = 0.0
-    if len(exp):
-        exp["date"] = exp["date"].map(to_date)
-        exp["amount"] = exp["amount"].astype(float)
+    if len(exp):  # only debits someone added (sidebar or expected_outflows.csv); none are assumed
+        exp["date"] = exp["date"].map(lambda d: to_date(d) if str(d).strip() else None)
+        exp["amount"] = exp["amount"].map(lambda x: amt(x) if str(x).strip() else 0.0)  # "38,210" and "₹38,210" both work
+        exp = exp[exp.date.notna() & (exp.amount > 0)]
         exp_total = exp[(exp.date > opening_date) & (exp.date <= run_date)].amount.sum()
     sweep = min(float(settings.get("sweep", 0) or 0), float(bank[bank.bank == "Coastal"].iloc[-1].balance)
                 if (bank.bank == "Coastal").any() else 0.0)
