@@ -243,6 +243,22 @@ div[class*="st-key-card_"] {{ position: relative; padding: 18px 20px 16px; borde
 .sv-acct b {{ color: var(--ink); font-weight: 650; }}
 .st-key-acct [data-testid="stMarkdownContainer"] {{ margin: 0; }}
 
+/* ---------- phones: the same app, laid out for a narrow screen ---------- */
+@media (max-width: 640px) {{
+  .block-container {{ padding: 3.4rem .85rem 3rem !important; }}
+  .title {{ font-size: 27px; line-height: 1.12; }}
+  .meta {{ font-size: 12px; margin-bottom: 12px; }}
+  .kpis {{ grid-template-columns: repeat(2, minmax(0, 1fr)) !important; gap: 10px; margin-bottom: 18px; }}
+  .kpi {{ min-height: 0; padding: 14px 14px 12px; border-radius: 18px; }}
+  .kpi .l {{ font-size: 12.5px; }} .kpi .v {{ font-size: 24px; margin-top: 6px; }} .kpi .s {{ font-size: 11.5px; }}
+  .st-key-acct {{ justify-content: flex-start !important; margin: -6px 0 4px; }}
+  .stTabs [role="tablist"] {{ border-radius: 12px; }}
+  .dl-head {{ flex-direction: column; align-items: flex-start; gap: 6px; }} .dl-count {{ text-align: left; }}
+  .dl-row {{ padding: 10px 12px; }} .dl-row .t {{ font-size: 13.5px; }}
+  div[class*="st-key-card_"] {{ padding: 14px 14px 12px; border-radius: 18px; }}
+  h3 {{ font-size: 1.15rem !important; }}
+}}
+
 /* ---------- motion: subtle, once, and never for people who ask for less ---------- */
 @keyframes svRise {{ from {{ opacity: 0; transform: translateY(10px) scale(.985); }} }}
 @keyframes svFade {{ from {{ opacity: 0; transform: translateY(6px); }} }}

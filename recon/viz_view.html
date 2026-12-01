@@ -24,6 +24,9 @@
     --pt-red:rgba(255,69,58,.20); --pt-orange:rgba(255,159,10,.20); --pt-amber:rgba(255,214,10,.18); --pt-accent:rgba(10,132,255,.20);
     --pt-green:rgba(48,209,88,.18); --pt-gray:rgba(142,142,147,.22); --pt-purple:rgba(191,90,242,.20); }
   * { box-sizing:border-box; }
+  /* phones: the chart keeps a readable width and scrolls sideways inside its box */
+  @media (max-width: 700px) { .scroller { overflow-x:auto; -webkit-overflow-scrolling:touch; overscroll-behavior-x:contain; }
+    .scroller .card { width:720px; } }
   html, body { margin:0; background:transparent; color:var(--ink); -webkit-font-smoothing:antialiased;
     font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text",Inter,"Segoe UI",sans-serif; }
   .card { margin:2px 4px 14px; padding:18px 22px 14px; border-radius:22px;
@@ -100,7 +103,7 @@
   .anim .row, .anim .prow { animation:vIn .5s cubic-bezier(.32,.72,0,1) backwards; animation-delay:calc(.4s + var(--i, 0) * 45ms); }
   .anim .chip { animation:vIn .5s cubic-bezier(.32,.72,0,1) .75s backwards; }
 </style></head>
-<body><div class="card" id="card"></div><div id="tip" class="tip"></div>
+<body><div class="scroller" id="scroller"><div class="card" id="card"></div></div><div id="tip" class="tip"></div>
 <script>
 const D = __DATA__;
 const tv = k => [`var(--tt-${k})`, `var(--tm-${k})`];   // [text colour, mark colour] for a tone, both theme-aware
