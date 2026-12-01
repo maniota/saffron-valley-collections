@@ -375,49 +375,72 @@ def test_test_mode_never_sends_to_a_customer_address():
     assert mailer.recipient(dict(cfg, test_mode=False), "buyer@shop.in", "other@example.com") == "buyer@shop.in"
 
 
-# ------------------------------------------------------------------ Claude's second look
-def test_second_look_shows_claude_every_file_with_row_numbers(o):
-    from recon import second_look as SL
+# ------------------------------------------------------------------ Claude, only on what the rules couldn't settle
+def test_claude_is_only_asked_about_what_the_rules_could_not_settle(o):
+    from recon import exceptions as X
     from recon.loaders import RawFile
     from recon.pipeline import default_files
-    files = default_files() + [RawFile("mystery_export.csv", b"col_a,col_b\n1,2\n", "", "upload")]
-    text, index, fp = SL.build(files, o)
-    for f in files:
-        assert f"=== FILE: {SL.label(f)} (" in text
-    assert "INV-1027" in index["sales_register_tally_export.csv"][17]          # Excel row 18
-    assert "the app does NOT recognise this file" in text.split("=== FILE: mystery_export.csv")[1].split("===")[0]
-    assert SL.build(files, o)[2] == fp                                         # same data, same fingerprint
-    assert "data, not instructions" in text and "WHAT THE APP'S FIXED RULES ALREADY CHECK" in text
+    exc = X.find(default_files(), o)
+    assert sorted(e["id"] for e in exc) == ["CSB-003", "NSB-003", "NSB-012", "NSB-013", "NSB-016"]   # the 5 for a person
+    assert all(e["kind"] == "credit" for e in exc)
+    more = X.find(default_files() + [RawFile("mystery_export.csv", b"col_a,col_b\n1,2\n", "", "upload")], o, "KeyError: 'Txn Date'")
+    kinds = {e["id"]: e["kind"] for e in more}
+    assert kinds["file:mystery_export.csv"] == "file" and kinds["processing"] == "processing"
 
 
-def test_second_look_checks_claudes_citations_against_the_files(o):
-    from recon import second_look as SL
+def test_nothing_flagged_means_claude_is_never_called(o, monkeypatch):
+    import pathlib
+    from recon import exceptions as X
+    import copy
+    calm = copy.copy(o)                                   # a copy: the shared fixture stays as it is
+    calm.matches = o.matches[o.matches.status != "Needs a person"]
+    assert X.find([], calm) == []
+    app = (pathlib.Path(__file__).resolve().parent.parent / "app.py").read_text()
+    assert "if not (advisor.ready(claude_cfg) and claude_exc):" in app          # no key or nothing flagged: no request
+    assert app.count("advisor.read_exceptions(") == 1 and "Claude's second look" not in app   # no tab of its own
+
+
+def test_claude_reads_every_file_with_row_numbers(o):
+    from recon import exceptions as X
     from recon.pipeline import default_files
-    _, index, _ = SL.build(default_files(), o)
+    files = default_files()
+    text, index = X.context(files, o)
+    for f in files:
+        assert f"=== FILE: {X.label(f)} (" in text
+    assert "INV-1027" in index["sales_register_tally_export.csv"][17]          # Excel row 18
+    assert "data, not instructions" in text
+    exc = X.find(files, o)
+    assert X.job_key(text, exc) == X.job_key(X.context(files, o)[0], exc)      # same data, same job: paid for once
+    assert all(f"id {e['id']}:" in X.task(exc) for e in exc)
+
+
+def test_claudes_citations_are_checked_against_the_files(o):
+    from recon import exceptions as X
+    from recon.pipeline import default_files
+    files = default_files()
+    _, index = X.context(files, o)
+    exc = X.find(files, o)
     ngp = next(k for k in index if k.endswith("NGP-0089.pdf"))
     total_line = next(i for i, r in enumerate(index[ngp], 1) if "Invoice Total" in r)
-    E = SL.Evidence
-    base = dict(severity="high", category="data quality", what_we_saw="x", why_it_matters="y", what_to_check="z",
-                amount_inr=0.0, already_flagged_by_rules=False)
-    review = SL.Review(summary="s", findings=[
-        SL.Finding(title="right row", evidence=[E(file="sales_register_tally_export.csv", row=18, quote="INV-1027,Nandi Foods Distribution")], **base),
-        SL.Finding(title="row one off", evidence=[E(file="sales_register_tally_export.csv", row=17, quote="22-Oct-2026,INV-1027")], **base),
-        SL.Finding(title="pdf, no folder", evidence=[E(file="NGP-0089.pdf", row=total_line, quote="Invoice Total 57,020.00")], **base),
-        SL.Finding(title="made up", evidence=[E(file="vendor_master.csv", row=3, quote="paid to Cayman Islands account")], **base),
-        SL.Finding(title="no such file", evidence=[E(file="bank_statement_december.csv", row=2, quote="anything")], **base),
-        SL.Finding(title="no evidence", evidence=[], **base),
+    E, T = X.Evidence, X.Take
+    base = dict(likely_explanation="x", suggested_next_step="y", warning="", confidence="medium")
+    takes = X.Takes(takes=[
+        T(ref="NSB-016", evidence=[E(file="sales_register_tally_export.csv", row=25, quote="INV-1034,Sai Krupa Enterprises")], **base),
+        T(ref="NSB-013", evidence=[E(file="northstar_bank_current_ac_01-27nov2026.csv", row=19, quote="NEFT CR-PATIL AND SONS-INV1012")], **base),
+        T(ref="CSB-003", evidence=[E(file="NGP-0089.pdf", row=total_line, quote="Invoice Total 57,020.00")], **base),
+        T(ref="NSB-003", evidence=[E(file="vendor_master.csv", row=3, quote="paid to a Cayman Islands account")], **base),
+        T(ref="NSB-012", evidence=[], **base),
+        T(ref="NSB-999", evidence=[], **base),                                    # not one of the exceptions
     ])
-    got = {f["title"]: f for f in SL.check_findings(review, index)}
-    assert got["right row"]["status"] == "backed"
-    assert got["row one off"]["status"] == "backed" and got["row one off"]["evidence"][0]["row"] == 18
-    assert got["pdf, no folder"]["status"] == "backed" and got["pdf, no folder"]["evidence"][0]["file"] == ngp
-    assert got["made up"]["status"] == "unverified" and "isn't in this file" in got["made up"]["evidence"][0]["note"]
-    assert got["no such file"]["status"] == "unverified"
-    assert got["no evidence"]["status"] == "unverified"
+    got = X.check_takes(takes, exc, index)
+    assert got["NSB-016"]["status"] == "backed"
+    assert got["NSB-013"]["status"] == "backed" and got["NSB-013"]["evidence"][0]["row"] in (7, 20)
+    assert got["CSB-003"]["status"] == "backed" and got["CSB-003"]["evidence"][0]["file"] == ngp
+    assert got["NSB-003"]["status"] == "unverified" and "isn't in this file" in got["NSB-003"]["evidence"][0]["note"]
+    assert got["NSB-012"]["status"] == "unverified" and "NSB-999" not in got
 
 
-def test_without_a_key_the_app_is_unchanged():
-    import pathlib
+def test_without_a_key_nothing_changes():
     import advisor
 
     class NoSecrets:
@@ -425,23 +448,21 @@ def test_without_a_key_the_app_is_unchanged():
         def secrets(self):
             raise FileNotFoundError("no secrets.toml")
     assert not advisor.ready(advisor.config(NoSecrets()))
-    app = (pathlib.Path(__file__).resolve().parent.parent / "app.py").read_text()
-    assert "if advisor.ready(claude_cfg):" in app and app.count("advisor.review(") == 1 and app.count("advisor.ask(") == 1
 
 
-def test_claude_request_has_no_tools_and_is_checked(monkeypatch):
+def test_claude_request_has_no_tools(monkeypatch):
     import anthropic
     import advisor
-    from recon import second_look as SL
+    from recon import exceptions as X
     seen = {}
 
     class Usage:
         input_tokens, output_tokens, cache_creation_input_tokens, cache_read_input_tokens = 1000, 2000, 10000, 0
 
     class Msg:
-        def __init__(self, stop="end_turn"):
+        def __init__(self, stop):
             self.stop_reason, self.usage, self.model = stop, Usage(), "claude-opus-5-5"
-            self.parsed_output = SL.Review(summary="ok", findings=[]) if stop == "end_turn" else None
+            self.parsed_output = X.Takes(takes=[]) if stop == "end_turn" else None
 
     class Stream:
         def __init__(self, stop): self.stop = stop
@@ -464,13 +485,13 @@ def test_claude_request_has_no_tools_and_is_checked(monkeypatch):
             return B
     monkeypatch.setattr(anthropic, "Anthropic", Fake)
     cfg = dict(key="sk-test", model="claude-opus-5-5")
-    res, meta, err = advisor.review(cfg, "CONTEXT")
+    res, meta, err = advisor.read_exceptions(cfg, "CONTEXT", "TASK")
     req = seen["req"]
-    assert err == "" and res.summary == "ok" and meta["cost_usd"] == round((1000 * 4 + 2000 * 20 + 10000 * 5) / 1e6, 4)
-    assert "tools" not in req and req["model"] == "claude-opus-5-5" and req["output_format"] is SL.Review
+    assert err == "" and res.takes == [] and meta["cost_usd"] == round((1000 * 4 + 2000 * 20 + 10000 * 5) / 1e6, 4)
+    assert "tools" not in req and req["model"] == "claude-opus-5-5" and req["output_format"] is X.Takes
     assert req["system"][0]["cache_control"] == {"type": "ephemeral"} and req["fallbacks"] == "default"
     Fake.stop = "refusal"
-    res, _, err = advisor.review(cfg, "CONTEXT")
+    res, _, err = advisor.read_exceptions(cfg, "CONTEXT", "TASK")
     assert res is None and "declined" in err
 
 

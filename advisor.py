@@ -1,5 +1,5 @@
-"""Asks Claude for a second look at the data. Claude only reads and answers: the request carries no tools, so it can't
-move money, post to Tally, send email or change any file. A person reads the answer and decides.
+"""Asks Claude for its read on what the fixed rules couldn't settle. Claude only reads and answers: the request carries
+no tools, so it can't move money, post to Tally, send email or change any file. A person reads the answer and decides.
 
 Settings live in Streamlit Secrets, never in this public repo:
 
@@ -7,8 +7,8 @@ Settings live in Streamlit Secrets, never in this public repo:
     api_key = "sk-ant-..."
     model = "claude-opus-5-5"        # optional
 
-Without a key the app works exactly as before: no second-look tab, and nothing is sent anywhere.
-Data goes to Anthropic's API only when someone presses Run or Ask.
+Without a key the app works exactly as before and nothing is sent anywhere. With a key, data goes to Anthropic's API
+only when the rules flag something they couldn't settle, once per version of the data.
 """
 from __future__ import annotations
 
@@ -36,24 +36,26 @@ def _cost(model: str, usage) -> float:
             + g("cache_read_input_tokens") * pread) / 1e6
 
 
-def _ask_claude(cfg: dict, context: str, task: str, schema, effort: str, max_tokens: int):
-    """One request: the data as a cached system block, the task as the user turn, the answer as validated JSON.
-    Returns (parsed answer or None, meta dict, error message or "")."""
+def read_exceptions(cfg: dict, context: str, task: str):
+    """One request: the data as a cached system block, the exceptions as the user turn, the answer as validated JSON.
+    Returns (Takes or None, meta dict, error message or "")."""
     import anthropic
+
+    from recon.exceptions import Takes
 
     client = anthropic.Anthropic(api_key=cfg["key"], timeout=300.0, max_retries=2)
     meta = dict(model=cfg["model"], tokens=0, cost_usd=0.0, served_by=cfg["model"])
     try:
         with client.beta.messages.stream(
             model=cfg["model"],
-            max_tokens=max_tokens,
+            max_tokens=32000,
             betas=["server-side-fallback-2026-07-01"],
             fallbacks="default",                      # if the model declines, the API retries on a fallback model
             thinking={"type": "adaptive"},
-            output_config={"effort": effort},
+            output_config={"effort": "high"},
             system=[{"type": "text", "text": context, "cache_control": {"type": "ephemeral"}}],
             messages=[{"role": "user", "content": task}],
-            output_format=schema,
+            output_format=Takes,
         ) as stream:
             msg = stream.get_final_message()
     except anthropic.AuthenticationError:
@@ -81,13 +83,3 @@ def _ask_claude(cfg: dict, context: str, task: str, schema, effort: str, max_tok
     if msg.parsed_output is None:
         return None, meta, "Claude's answer didn't come back in the expected format. Try again."
     return msg.parsed_output, meta, ""
-
-
-def review(cfg: dict, context: str):
-    from recon.second_look import REVIEW_TASK, Review
-    return _ask_claude(cfg, context, REVIEW_TASK, Review, effort="high", max_tokens=32000)
-
-
-def ask(cfg: dict, context: str, question: str):
-    from recon.second_look import ASK_TASK, Answer
-    return _ask_claude(cfg, context, f"{ASK_TASK}\n{question.strip()[:1000]}", Answer, effort="medium", max_tokens=16000)
