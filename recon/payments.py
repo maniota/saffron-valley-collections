@@ -94,9 +94,15 @@ def payment_run(inputs, vend_ov: pd.DataFrame, outflows: pd.DataFrame, settings:
             d_req, d_master = _domain(via), _domain(v.email)
             old4 = (re.search(r"ending\s*(\d{4})", via) or [None, None])[1]
             ver = verifs[verifs.vendor_code == b.vendor_code]
-            if len(ver):
-                vr = ver.iloc[-1]
-                acct = str(vr.account_last4).strip().zfill(4)
+            complete = [vr for _, vr in ver.iterrows()
+                        if re.fullmatch(r"\d{4}", re.sub(r"\D", "", str(vr.get("account_last4", ""))))
+                        and all(str(vr.get(k, "")).strip() for k in ("verified_by", "verified_on", "method"))]
+            if len(ver) and not complete:
+                checks.append("a verification row exists but is incomplete (needs the last 4 digits, who, when and how): "
+                              "ignored, the hold stays")
+            if complete:
+                vr = complete[-1]
+                acct = re.sub(r"\D", "", str(vr.account_last4))
                 r["pay_to"] = f"a/c ending {acct} (verified {vr.verified_on} by {vr.verified_by})"
                 if acct == str(v.bank_last4):
                     checks.append(f"bank change verified: {vr.method}")
@@ -128,11 +134,13 @@ def payment_run(inputs, vend_ov: pd.DataFrame, outflows: pd.DataFrame, settings:
         # 5. discount
         disc_txt = v.discount or ""
         dm = re.search(r"(\d+(?:\.\d+)?)\s*%.*?(\d+)\s*days", disc_txt)
-        disc_open = False
+        disc_open, disc_early = False, None
         if dm:
             pct, ddays = float(dm.group(1)), int(dm.group(2))
             deadline = b.bill_date + timedelta(days=ddays)
-            if run_date <= deadline:
+            if as_of <= deadline < run_date:  # window closes before Friday: pay early rather than lose it
+                disc_early = deadline
+            if run_date <= deadline or disc_early:
                 disc_open = True
                 r["discount"] = round(amount * pct / 100, 2)
                 checks.append(f"{pct:g}% discount if paid by {deadline:%d %b}: saves Rs {r['discount']:,.0f} "
@@ -148,6 +156,9 @@ def payment_run(inputs, vend_ov: pd.DataFrame, outflows: pd.DataFrame, settings:
         elif due < run_date:
             when, pri = f"Due {due:%d %b}, before Friday. Release by {due:%d %b} or it's late.", 1 if msme else 2
             pay_by = due
+        elif disc_early:
+            when, pri, pay_by = (f"Release by {disc_early:%d %b}, before Friday: the discount window closes then.", 2,
+                                 disc_early)
         elif disc_open:
             when, pri, pay_by = "Pay in this run to take the discount.", 3, run_date
         elif due < run_date + timedelta(days=7):
@@ -174,7 +185,7 @@ def payment_run(inputs, vend_ov: pd.DataFrame, outflows: pd.DataFrame, settings:
     df = pd.DataFrame(rows)
 
     # 7. cash floor on Northstar
-    ns = bank[bank.bank == "Northstar"]
+    ns = bank[(bank.bank == "Northstar") & bank.balance.notna()]
     opening = float(ns.iloc[-1].balance) if len(ns) else 0.0
     opening_date = ns.iloc[-1].date if len(ns) else as_of
     exp = outflows.copy()

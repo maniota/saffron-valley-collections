@@ -67,6 +67,7 @@ recon/
   viz.py               data for the visual at the top of each tab: payer cards for bank credits, who-owes bars, stop-line bars,
                        cash waterfall, DSO options (viz_view.html, D3)
   tally.py             Tally receipt entries + XML import file for an accountant to check and import (never posts)
+auth.py                sign-in: PBKDF2 password hashes from Streamlit Secrets, fail closed
   pipeline.py          files -> all outputs
 data/inputs/           the folder as received on 1 Dec (fallback when Drive is unreachable)
 data/supplementary/    Northstar 28 to 30 Nov from Meera's email
@@ -76,12 +77,26 @@ scripts/build_outputs.py
 tests/test_recon.py    expected results on this dataset
 ```
 
+## Sign-in
+
+The link is public, but the app asks for a username and password before it reads any data. Users are kept in
+Streamlit **Secrets** (never in this repo) as salted PBKDF2 hashes, checked in constant time; after 5 wrong tries a
+browser session waits 60 seconds. With no user configured the app stays locked. To add one:
+
+```bash
+python scripts/hash_password.py reviewer      # prompts for the password, prints the [auth.users] line
+```
+
+Paste the printed lines into the app's Secrets (Streamlit Cloud: app menu > Settings > Secrets), or locally into
+`.streamlit/secrets.toml` (gitignored).
+
 ## Run locally
 
 ```bash
 python -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt pytest
 brew install tesseract          # or apt-get install tesseract-ocr (only for scanned invoices)
+python scripts/hash_password.py reviewer >> .streamlit/secrets.toml   # a local sign-in
 streamlit run app.py
 pytest -q
 python scripts/build_outputs.py            # bundled copy -> outputs/
@@ -90,5 +105,7 @@ python scripts/build_outputs.py --drive    # live Drive folder -> outputs/
 
 ## Deploy (Streamlit Community Cloud, free)
 
-Push the repo to GitHub, go to share.streamlit.io, choose **Create app**, then this repo, branch `main` and `app.py`.
+Push the repo to GitHub, go to share.streamlit.io, choose **Create app**, then this repo, branch `main` and `app.py`
+(Python 3.12). Add the `[auth.users]` lines under Settings > Secrets, and set sharing to public: the sign-in screen
+is the gate.
 `packages.txt` installs tesseract for OCR; `requirements.txt` installs the rest.

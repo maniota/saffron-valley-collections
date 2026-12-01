@@ -53,7 +53,11 @@ def bridge_markdown(o) -> str:
     if dups:
         lines.append(f"If the team also counted the duplicated export row ({dups[0]['item']}) twice, their figure would be "
                      f"another {dups[0]['impact'].split('by ')[-1].rstrip('.')} too high.")
-    lines.append("Where Meera is right: Rs 5.3 L of it is overdue, and most of that sits with one key account.")
+    overdue = o.ageing[o.ageing.days_past_due.fillna(0) > 0]
+    if len(overdue):
+        top = overdue.groupby("customer").balance.sum().sort_values(ascending=False)
+        lines.append(f"Where Meera is right: Rs {inr(round(overdue.balance.sum()))} of it is overdue, and "
+                     f"Rs {inr(round(top.iloc[0]))} of that sits with {top.index[0]}.")
     return "\n".join(lines)
 
 

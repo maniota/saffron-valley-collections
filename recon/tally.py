@@ -47,15 +47,18 @@ def _allocs(s: str) -> list[tuple[str, float]]:
 def entries(o, led: dict | None = None) -> list[dict]:
     """One proposed voucher per bank credit, with its lines, the steps to do first, and whether it's ready."""
     led = led or ledgers()
-    inv = o.inputs.invoices.set_index("invoice_no")
+    inv = o.inputs.invoices.drop_duplicates("invoice_no", keep="last").set_index("invoice_no")
     branch = {n for n, src in inv.source.items() if "not in Tally" in str(src)}
     late_cn = o.inputs.credit_notes[o.inputs.credit_notes.approved_late.astype(bool)]
     late_cn = {r.invoice_no: r.cn_no for r in late_cn.itertuples()}
     out = []
     for r in o.matches.sort_values(["date", "ref"]).itertuples():
         bank = led.get(f"bank:{r.bank}", f"{r.bank} Bank A/c")
+        # The team's Rs 15.4 L figure (see the bridge in DECISIONS Q2) only adds up if the Northstar statement
+        # lines to 27 Nov are already posted in Tally. Coastal and the 28-30 Nov email extract are not.
+        in_tally = r.bank == "Northstar" and "email" not in str(getattr(r, "file", "")).lower()
         base = dict(ref=r.ref, date=r.date, bank=r.bank, amount=float(r.amount), status=r.status,
-                    customer=r.customer or "", invoices=r.invoices or "", first=[], lines=[])
+                    customer=r.customer or "", invoices=r.invoices or "", first=[], lines=[], in_tally=in_tally)
         if r.status == "Bounced - reversed":
             continue  # the deposit and its return cancel out; nothing to post as a receipt
         if r.status == "Not a customer receipt":
@@ -69,7 +72,7 @@ def entries(o, led: dict | None = None) -> list[dict]:
                 to = led["interest"] if "interest" in why else led["tax_refund"]
                 base.update(vtype="Receipt", party=to, lines=[(bank, "Dr", r.amount, None), (to, "Cr", r.amount, None)],
                             note="Not customer money: credited to " + to)
-            base["ready"] = True
+            base["ready"] = not in_tally
             out.append(base)
             continue
         # customer receipt: credit the customer's ledger (the name the invoice carries in Tally)
@@ -78,7 +81,7 @@ def entries(o, led: dict | None = None) -> list[dict]:
         adj, a = (r.adjustment or ""), float(r.adjustment_amount or 0)
         bills = []
         for i, (n, amt) in enumerate(allocs):
-            extra = a if i == 0 and (adj.startswith("TDS") or adj == "Early-payment discount") else 0.0
+            extra = a if i == 0 and adj.startswith("TDS") else 0.0  # a discount goes through its own GST credit note
             bills.append((n, "Agst Ref", round(amt + extra, 2)))
         on_acct = round(r.amount - sum(x for _, x in allocs), 2)
         if on_acct > TOL:
@@ -86,20 +89,22 @@ def entries(o, led: dict | None = None) -> list[dict]:
         lines = [(bank, "Dr", r.amount, None)]
         if adj.startswith("TDS"):
             lines.append((led["tds"], "Dr", a, None))
-        elif adj == "Early-payment discount":
-            lines.append((led["discount"], "Dr", a, None))
         lines.append((party, "Cr", round(sum(b[2] for b in bills), 2), bills))
         first = [f"Create branch invoice {n} in Tally" for n, _ in allocs if n in branch]
         first += [f"Enter credit note {late_cn[n]} against {n}" for n, _ in allocs if n in late_cn]
+        if adj == "Early-payment discount":
+            first.append(f"Raise the ₹{inr(round(a))} early-payment discount credit note against {allocs[0][0]}")
         note = {"TDS 194Q": f"₹{inr(round(a))} TDS to the TDS receivable ledger",
-                "Early-payment discount": f"₹{inr(round(a))} discount to Discount Allowed",
+                "Early-payment discount": f"The ₹{inr(round(a))} discount is closed by its credit note, not this receipt",
                 "Unearned discount": f"₹{inr(round(a))} stays open on the invoice until someone decides"}.get(adj, "")
         if on_acct > TOL:
             note = f"₹{inr(round(on_acct))} held on account (not against an invoice)"
         if "awaiting confirmation" in (r.reason or ""):
             note = "Settles the invoice only once the earlier part payment is confirmed"
+        if in_tally:
+            note = ("Probably already in Tally (Northstar statement to 27 Nov). Tick only after checking. " + note).strip()
         base.update(vtype="Receipt", party=party, lines=lines, first=first, note=note,
-                    ready=r.status.startswith("Matched"))
+                    ready=r.status.startswith("Matched") and not in_tally)
         out.append(base)
     return out
 
@@ -149,7 +154,8 @@ def to_xml(chosen: list[dict], company: str) -> str:
                       f"<AMOUNT>{amt(side, x)}</AMOUNT>{b}</ALLLEDGERENTRIES.LIST>")
         narr = f"{e['bank']} {e['ref']}" + (f" | {e['invoices']}" if e["invoices"] else "") + (f" | {e['note']}" if e.get("note") else "")
         msgs.append(
-            f'<TALLYMESSAGE xmlns:UDF="TallyUDF"><VOUCHER VCHTYPE="{e["vtype"]}" ACTION="Create">'
+            f'<TALLYMESSAGE xmlns:UDF="TallyUDF"><VOUCHER REMOTEID="SVF-{escape(e["ref"])}-{e["date"]:%Y%m%d}" '
+            f'VCHTYPE="{e["vtype"]}" ACTION="Create">'
             f"<DATE>{e['date']:%Y%m%d}</DATE><VOUCHERTYPENAME>{e['vtype']}</VOUCHERTYPENAME>"
             f"<VOUCHERNUMBER>{escape(e['ref'])}</VOUCHERNUMBER><NARRATION>{escape(narr)}</NARRATION>"
             f"{''.join(ls)}</VOUCHER></TALLYMESSAGE>")

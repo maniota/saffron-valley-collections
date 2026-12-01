@@ -16,14 +16,16 @@ from recon.loaders import RawFile, role_for
 from recon.pipeline import ROOT, compute, local_files, read_config, read_settings
 from recon.sources import drive_files
 from recon.text import inr
+import auth
 import ui
 
 DEFAULT_FOLDER = "https://drive.google.com/drive/folders/14PJncIOVyD0EqY2-jYVCexX4v53pYKIV"
 SINGLE_ROLES = {"sales_register", "customers", "credit_notes", "vendors", "bills"}
 
 st.set_page_config(page_title="Saffron Valley: collections & receivables", layout="wide",
-                   initial_sidebar_state="collapsed")
+                   initial_sidebar_state="expanded", page_icon="₹")
 ui.inject()
+user = auth.gate(st, ui)  # sign-in screen; nothing below runs (and no data is read) until someone signs in
 
 
 def lakh_num(x: float) -> str:
@@ -53,6 +55,12 @@ def fetch_drive(url: str, nonce: int):
 
 # ---------------------------------------------------------------- sidebar: inputs
 with st.sidebar:
+    c_who, c_out = st.columns([1.5, 1], vertical_alignment="center")
+    c_who.caption(f"Signed in as **{user}**")
+    if c_out.button("Sign out", type="tertiary", icon=":material/logout:"):
+        for k in ("auth_user", "auth_fails", "auth_locked_until"):
+            st.session_state.pop(k, None)
+        st.rerun()
     st.header("Inputs")
     mode = st.radio("Source", ["Google Drive folder (live)", "Bundled copy (as received 1 Dec)"], index=0,
                     help="Live mode re-reads the shared folder every 5 minutes or when you press Refresh.")
@@ -117,15 +125,20 @@ for u in uploads or []:
 
 ui.loading(loader, 1, "Matching bank credits to invoices",
            f"{len(files)} files · scanned invoices are read once, then remembered", first=not shown)
+overrides = {"credit_note_approvals.csv": cn_appr.dropna(how="all").fillna(""),
+             "vendor_bank_verifications.csv": verifs.dropna(how="all").fillna("")}
 try:
-    o = compute(files, settings=s, overrides={
-        "credit_note_approvals.csv": cn_appr.dropna(how="all").fillna(""),
-        "vendor_bank_verifications.csv": verifs.dropna(how="all").fillna(""),
-    })
-except Exception as e:
-    loader.empty()
-    st.error(f"Couldn't process the inputs: {e}")
-    st.stop()
+    o = compute(files, settings=s, overrides=overrides)
+except Exception as e:  # one bad file shouldn't take the page down: fall back to the bundled copy, loudly
+    try:
+        o = compute(local_files(ROOT / "data" / "inputs"), settings=s, overrides=overrides)
+        st.warning(f"Couldn't process the current inputs ({type(e).__name__}: {e}). Showing the bundled copy of the "
+                   f"folder instead; fix or remove the file that caused it.")
+        source_note = "Bundled copy (the current inputs couldn't be processed)"
+    except Exception:
+        loader.empty()
+        st.error(f"Couldn't process the inputs: {e}")
+        st.stop()
 loader.empty()
 
 m, age, cs, d, pr, cash = o.matches, o.ageing, o.customers, o.dso, o.payment_run, o.cash
@@ -144,17 +157,19 @@ overdue = age[age.days_past_due.fillna(0) > 0].balance.sum()
 stops = cs[cs.recommendation.isin(["Stop supply", "Escalate (key account)"])]
 n_bounced = int((m.status == "Bounced - reversed").sum())
 
-ui.cards([
-    dict(label="Bank credits in November", value=len(m), sub=f"{lakh(m.amount.sum())} across Northstar and Coastal"),
-    dict(label="Matched automatically", value=len(auto), unit=f"of {len(cust)}", dot="green",
-         sub=f"{lakh(auto.amount.sum())}. Plus {len(m) - len(cust)} non-customer credits, {n_bounced} bounced cheque"),
-    dict(label="Need a person", value=len(review), dot="red",
-         sub=f"{lakh(review.amount.sum())}, each with a reason and a suggested answer"),
-    dict(label=f"Owed to us at {as_of:%d %b}", value=lakh_num(net), unit="L", tone="accent",
-         sub=f"{lakh(gross)} owed, less {lakh(gross - net)} we hold for customers"),
-    dict(label="Overdue", value=lakh_num(overdue), unit="L", dot="orange",
-         sub=f"{len(stops)} customers to stop or escalate"),
-])
+def overview_cards() -> None:
+    ui.cards([
+        dict(label="Bank credits in November", value=len(m), sub=f"{lakh(m.amount.sum())} across Northstar and Coastal"),
+        dict(label="Matched automatically", value=len(auto), unit=f"of {len(cust)}", dot="green",
+             sub=f"{lakh(auto.amount.sum())}. Plus {len(m) - len(cust)} non-customer credits, {n_bounced} bounced cheque"),
+        dict(label="Need a person", value=len(review), dot="red",
+             sub=f"{lakh(review.amount.sum())}, each with a reason and a suggested answer"),
+        dict(label=f"Owed to us at {as_of:%d %b}", value=lakh_num(net), unit="L", tone="accent",
+             sub=f"{lakh(gross)} owed, less {lakh(gross - net)} we hold for customers"),
+        dict(label="Overdue", value=lakh_num(overdue), unit="L", dot="orange",
+             sub=f"{len(stops)} customers to stop or escalate"),
+    ])
+
 
 VIZ_PAGE = (ROOT / "recon" / "viz_view.html").read_text()
 
@@ -165,11 +180,10 @@ def show_viz(data: dict, height: int) -> None:
     components.html(VIZ_PAGE.replace("__DATA__", js), height=height, scrolling=False)
 
 
-tabs = st.tabs(["Bank credits", "Post to Tally", "Who owes what", "Stop supply?", "Friday payment run", "DSO target",
-                "Data problems", "Downloads", "Money map"])
 
 # ---------------------------------------------------------------- 1. bank credits
-with tabs[0]:
+def page_bank_credits():
+    overview_cards()
     st.subheader("Every November bank credit")
     show_viz(viz.credits(o), 520)
     order = ["Needs a person", "Bounced - reversed", "Matched - difference explained", "Matched", "Not a customer receipt"]
@@ -198,7 +212,7 @@ with tabs[0]:
                "goes to a person. Suggested matches are applied provisionally and flagged.")
 
 # ---------------------------------------------------------------- 1b. Tally entries (prepared, never posted)
-with tabs[1]:
+def page_tally():
     st.subheader("Tally entries for November's bank credits")
     st.caption("The app prepares the entries; your accountant checks them and imports the file into Tally "
                "(TallyPrime: Gateway of Tally > Import > Transactions). Nothing is sent to Tally from here.")
@@ -207,17 +221,22 @@ with tabs[1]:
     grid = pd.DataFrame([{
         "Include": e["ready"], "Date": f"{e['date']:%d %b}", "Bank": f"{e['bank']} · {e['ref']}", "Amount (₹)": rs(e["amount"]),
         "Credited to": e["party"], "Status": e["status"],
+        "In Tally already?": "Probably" if e["in_tally"] else "No",
         "Entry": tally.summary(e), "Do first in Tally": "; ".join(e["first"]), "Note": e.get("note", "")} for e in ents])
     ready_n = int(grid.Include.sum())
+    in_tally_n = sum(1 for e in ents if e["in_tally"])
+    person_n = sum(1 for e in ents if e["status"] == "Needs a person")
     ui.cards([
         dict(label="Ready to post", value=ready_n, unit=f"of {len(ents)}", dot="green",
-             sub="Matched receipts and non-customer credits, ticked below"),
-        dict(label="Waiting for a person", value=len(ents) - ready_n, dot="red",
+             sub="Settled credits Tally hasn't seen: Coastal and Northstar 28-30 Nov. Ticked below"),
+        dict(label="Probably already in Tally", value=in_tally_n, dot="orange",
+             sub="Northstar statement to 27 Nov (that's how the team got ₹15.4 L). Unticked: check first"),
+        dict(label="Waiting for a person", value=person_n, dot="red",
              sub="Unticked. Tick one only after someone has answered its question"),
         dict(label="Do first in Tally", value=len({f for e in ents if e["ready"] for f in e["first"]}), dot="orange",
              sub="Branch invoices and late credit notes to enter before importing"),
     ])
-    widths = {"Date": 64, "Bank": 108, "Amount (₹)": 96, "Credited to": 150, "Status": 120, "Entry": 330,
+    widths = {"Date": 64, "Bank": 108, "Amount (₹)": 96, "Credited to": 150, "Status": 120, "In Tally already?": 90, "Entry": 330,
               "Do first in Tally": 170, "Note": 180}
     rh = ui.wrap_row_height(grid, {c: widths[c] for c in ["Bank", "Credited to", "Status", "Entry", "Do first in Tally", "Note"]})
     edited = st.data_editor(
@@ -242,7 +261,7 @@ with tabs[1]:
         st.dataframe(tally.lines_table(chosen), hide_index=True, width="stretch")
 
 # ---------------------------------------------------------------- 2. ageing
-with tabs[2]:
+def page_owed():
     st.subheader(f"Who owes what, as of {as_of:%d %b %Y}")
     held = age[age.bucket == "Unapplied credit"]
     ui.cards([
@@ -280,7 +299,7 @@ with tabs[2]:
         st.markdown(cur(exports.bridge_markdown(o)))
 
 # ---------------------------------------------------------------- 3. stop supply
-with tabs[3]:
+def page_stop():
     st.subheader("Who to stop supplying from Monday")
     st.caption(f"Rule: stop when an undisputed invoice is more than {s['stop_days']} days past due, or a cheque bounced "
                f"and anything is overdue. Key accounts are escalated, not stopped automatically. Your decision, not the app's.")
@@ -294,7 +313,7 @@ with tabs[3]:
                  hide_index=True, width="stretch", column_config={"Why": st.column_config.TextColumn(width="large")})
 
 # ---------------------------------------------------------------- 4. payment run
-with tabs[4]:
+def page_payrun():
     st.subheader(f"Friday {s['run_date']:%d %b} payment run: PROPOSAL, nothing is paid from here")
     below = cash["closing_if_holds_released"] < cash["floor"]
     n_pay = int((pr.action == "Pay").sum())
@@ -336,7 +355,7 @@ with tabs[4]:
                "earlier to take a discount), never past it.")
 
 # ---------------------------------------------------------------- 5. DSO
-with tabs[5]:
+def page_dso():
     st.subheader("DSO: can we reach 25 days by 31 December?")
     st.markdown(cur(exports.dso_markdown(o)))
     st.divider()
@@ -395,7 +414,7 @@ with tabs[5]:
                f"{rs(parts['overdue'])} overdue not collected · {rs(parts['december'])} of December's own invoices.")
 
 # ---------------------------------------------------------------- 6. issues
-with tabs[6]:
+def page_issues():
     st.subheader("Problems found in the data")
     iss = pd.DataFrame(o.inputs.issues)
     if len(iss):
@@ -410,13 +429,13 @@ with tabs[6]:
     st.caption("Files read: " + ", ".join(f"{n} [{r or 'ignored'}]" for n, r, _ in o.inputs.files))
 
 # ---------------------------------------------------------------- 7. downloads
-with tabs[7]:
+def page_downloads():
     st.subheader("Downloads")
     for name, df in exports.all_exports(o).items():
         st.download_button(f"Download {name}", df.to_csv(index=False).encode(), file_name=name, mime="text/csv")
 
 # ---------------------------------------------------------------- 7. money map
-with tabs[8]:
+def page_money_map():
     st.subheader("The whole month on one page")
     st.caption("Every November line in both bank accounts. Built from the same data as the other tabs, so it changes "
                "when they do.")
@@ -429,3 +448,17 @@ with tabs[8]:
     page = (ROOT / "recon" / "moneymap_view.html").read_text().replace("__DATA__", ui.to_js(mm))
     components.html(page, height=int(svg_h * 0.95) + 260, scrolling=True)
 
+
+# ---------------------------------------------------------------- navigation (left sidebar, drag its edge to resize)
+PAGES = [
+    st.Page(page_bank_credits, title="Bank credits", icon=":material/account_balance:", url_path="bank-credits", default=True),
+    st.Page(page_tally, title="Post to Tally", icon=":material/upload_file:", url_path="post-to-tally"),
+    st.Page(page_owed, title="Who owes what", icon=":material/groups:", url_path="who-owes-what"),
+    st.Page(page_stop, title="Stop supply?", icon=":material/block:", url_path="stop-supply"),
+    st.Page(page_payrun, title="Friday payment run", icon=":material/payments:", url_path="payment-run"),
+    st.Page(page_dso, title="DSO target", icon=":material/trending_down:", url_path="dso-target"),
+    st.Page(page_issues, title="Data problems", icon=":material/report:", url_path="data-problems"),
+    st.Page(page_downloads, title="Downloads", icon=":material/download:", url_path="downloads"),
+    st.Page(page_money_map, title="Money map", icon=":material/account_tree:", url_path="money-map"),
+]
+st.navigation(PAGES, position="sidebar").run()

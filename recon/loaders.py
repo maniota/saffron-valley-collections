@@ -257,9 +257,16 @@ def load_bank_csv(f: RawFile, bank: str, issues: list) -> pd.DataFrame:
     df = _csv(f.data)
     rows = []
     for i, r in df.iterrows():
-        rows.append(dict(bank=bank, date=to_date(r["Txn Date"]), ref=r["Ref No"], narration=r["Description"],
-                         debit=amt(r.get("Withdrawal Amt")), credit=amt(r.get("Deposit Amt")),
-                         balance=amt(r.get("Closing Balance")), file=f.name, seq=i))
+        date, debit, credit = to_date(r["Txn Date"]), amt(r.get("Withdrawal Amt")), amt(r.get("Deposit Amt"))
+        bal_txt = str(r.get("Closing Balance") or "").strip()
+        if date is None or (debit > 0) == (credit > 0):  # needs a date and exactly one of debit / credit
+            issues.append(dict(file=f.name, severity="High", item=f"row {i + 2}: {r.get('Ref No') or '(no ref)'}",
+                               issue="Bank line skipped: it needs a date and one amount (withdrawal or deposit).",
+                               impact="Not used anywhere until it's completed.", action="Complete the row."))
+            continue
+        rows.append(dict(bank=bank, date=date, ref=str(r["Ref No"] or "").strip(), narration=str(r["Description"] or ""),
+                         debit=debit, credit=credit, balance=amt(bal_txt) if bal_txt else float("nan"),
+                         file=f.name, seq=i))
     return pd.DataFrame(rows)
 
 
@@ -338,9 +345,21 @@ def load_all(files: list[RawFile]) -> Inputs:
         bank_frames.append(load_bank_pdf(f, "Coastal", issues) if f.name.lower().endswith(".pdf")
                            else load_bank_csv(f, "Coastal", issues))
     bank = pd.concat([b for b in bank_frames if len(b)], ignore_index=True)
-    # Same line can arrive twice (e.g. a full statement later replaces the email extract).
-    bank = bank.drop_duplicates(subset=["bank", "ref"], keep="last").sort_values(
-        ["date", "bank", "file", "seq"], kind="stable").reset_index(drop=True)
+    # Same line can arrive twice (e.g. a full statement later replaces the email extract). Lines without a bank
+    # reference are matched on their content instead, and get a stand-in reference so nothing collapses.
+    has_ref = bank.ref.astype(str).str.strip() != ""
+    bank = pd.concat([bank[has_ref].drop_duplicates(subset=["bank", "ref"], keep="last"),
+                      bank[~has_ref].drop_duplicates(subset=["bank", "date", "narration", "debit", "credit"], keep="last")],
+                     ignore_index=True).sort_values(["date", "bank", "file", "seq"], kind="stable").reset_index(drop=True)
+    for i in bank.index[bank.ref.astype(str).str.strip() == ""]:
+        bank.at[i, "ref"] = f"{bank.at[i, 'bank'][:2].upper()}-NOREF-{i + 1}"
+    # A blank closing balance is worked out from the line before it (same bank), so the cash position holds.
+    for name in bank.bank.unique():
+        prev = None
+        for i in bank.index[bank.bank == name]:
+            if pd.isna(bank.at[i, "balance"]) and prev is not None:
+                bank.at[i, "balance"] = round(prev + bank.at[i, "credit"] - bank.at[i, "debit"], 2)
+            prev = bank.at[i, "balance"] if not pd.isna(bank.at[i, "balance"]) else prev
     check_running_balance(bank, issues)
 
     return Inputs(

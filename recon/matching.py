@@ -68,9 +68,13 @@ def _post_action(invs) -> str:
 
 
 def _own_account_numbers(bank: pd.DataFrame) -> set:
+    """Account numbers we transfer our own money to (transfer debits only). A customer's narration often carries
+    the customer's own account number, so credit lines are never used here."""
     nums = set()
-    for n in bank.narration:
-        nums.update(re.findall(r"A/C\s*(\d{9,})", n.upper()))
+    for r in bank[bank.debit > 0].itertuples():
+        u = r.narration.upper()
+        if re.search(r"SWEEP|\bTRF\b|TRANSFER", u):
+            nums.update(re.findall(r"A/C\s*(\d{9,})", u))
     return nums
 
 
@@ -130,7 +134,7 @@ def run(inputs, book: CustomerBook, as_of) -> Result:
             if cq and len(orig):
                 bounced[orig.iloc[-1].ref] = r
 
-    events = [("CN", cn.date, cn) for cn in cns[cns.approved].itertuples()]
+    events = [("CN", cn.date, cn) for cn in cns[cns.approved].itertuples() if pd.isna(cn.date) or cn.date <= as_of]
     events += [("BANK", b.date, b) for b in bank[bank.credit > 0].itertuples()]
     events.sort(key=lambda e: (e[1], 0 if e[0] == "CN" else 1))
 
@@ -291,7 +295,7 @@ def run(inputs, book: CustomerBook, as_of) -> Result:
                     else:
                         tgt.discount += short
                     done(MATCHED_ADJ, "High", f"Cites {names}; short by Rs {short:,.0f}: {why}. {note_how}",
-                         "Raise a discount credit note in Tally." if kind == "DISCOUNT" else "Track the TDS certificate.",
+                         "Raise the discount credit note in Tally (listed on the Post to Tally tab)." if kind == "DISCOUNT" else "Track the TDS certificate.",
                          allocs, adj="TDS 194Q" if kind == "TDS" else "Early-payment discount", adj_amt=short)
                 elif kind == "UNEARNED":
                     done(REVIEW, "High", f"Cites {names}; {why}. Rs {short:,.0f} left open. {note_how}",
@@ -303,9 +307,10 @@ def run(inputs, book: CustomerBook, as_of) -> Result:
                     done(REVIEW, "High", f"Cites {names}; {why}. Treated as disputed and still owed. {note_how}",
                          "Check the GRN; then approve the credit note or chase the customer.", allocs,
                          adj="Deduction against unapproved credit note", adj_amt=short, left=short)
-                else:
-                    done(MATCHED if not weak else REVIEW, "High" if not weak else "Medium",
-                         f"Cites {names}; {why}. {note_how}", "Follow up the balance." , allocs, left=short)
+                else:  # nothing explains the difference, so a person decides (never auto-matched)
+                    done(REVIEW, "Medium", f"Cites {names}; {why}. Nothing explains the difference (no TDS, "
+                         f"discount or approved credit note). {note_how}",
+                         f"Ask {party.name} why it paid Rs {short:,.0f} less; the balance stays open.", allocs, left=short)
                 continue
             # paid more than open
             allocs, left = apply(known, b.credit, b.ref)

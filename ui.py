@@ -113,10 +113,20 @@ h3 {{ font-weight: 650 !important; font-size: 1.35rem !important; }}
 section[data-testid="stSidebar"] {{ background: rgba(250,250,252,.62); backdrop-filter: blur(30px) saturate(180%);
   -webkit-backdrop-filter: blur(30px) saturate(180%); border-right: 1px solid rgba(0,0,0,.06); }}
 section[data-testid="stSidebar"] > div {{ background: transparent; }}
+/* page menu: app-style rows, the active page in the accent colour */
+[data-testid="stSidebarNav"] a {{ border-radius: 10px; padding: 6px 10px; margin: 1px 0; }}
+[data-testid="stSidebarNav"] a:hover {{ background: rgba(0,113,227,.07); }}
+[data-testid="stSidebarNav"] a[aria-current="page"] {{ background: rgba(0,113,227,.12); }}
+[data-testid="stSidebarNav"] a[aria-current="page"] span {{ color: var(--accent) !important; font-weight: 650; }}
+[data-testid="stSidebarNavSeparator"] {{ margin: 6px 0 2px; }}
 .stButton button, .stDownloadButton button {{ border-radius: 980px; border: none; background: var(--accent); color: #fff;
   font-weight: 500; padding: .5rem 1.15rem; box-shadow: 0 4px 12px -4px rgba(0,113,227,.55); }}
 .stButton button:hover, .stDownloadButton button:hover {{ background: #0077ED; color: #fff; }}
 .stButton button p, .stDownloadButton button p {{ color: #fff; }}
+/* tertiary buttons (Sign out) stay quiet: text only */
+.stButton button[data-testid="stBaseButton-tertiary"] {{ background: transparent; color: var(--ink2); padding: 2px 4px; min-height: 0; box-shadow: none; }}
+.stButton button[data-testid="stBaseButton-tertiary"]:hover {{ background: rgba(0,113,227,.08); color: var(--accent); }}
+.stButton button[data-testid="stBaseButton-tertiary"] p {{ color: inherit; }}
 [data-testid="stCaptionContainer"] {{ color: var(--ink2); }}
 .stMarkdown table {{ border-collapse: separate; border-spacing: 0; border-radius: 14px; overflow: hidden;
   background: rgba(255,255,255,.7); border: 1px solid rgba(0,0,0,.06); }}
@@ -134,6 +144,32 @@ def inject() -> None:
 def hero(eyebrow: str, title: str, meta: str) -> None:
     st.markdown(f"<div class='eyebrow'>{html.escape(eyebrow)}</div><div class='title'>{html.escape(title)}</div>"
                 f"<div class='meta'>{html.escape(meta)}</div>", unsafe_allow_html=True)
+
+
+def login_screen_css() -> None:
+    """Sign-in screen: no sidebar, the form centred in a glass card."""
+    st.markdown("""<style>
+[data-testid="stSidebar"], [data-testid="stSidebarCollapsedControl"], [data-testid="stExpandSidebarButton"] { display: none !important; }
+.block-container { padding-top: 12vh !important; }
+[data-testid="stForm"] { padding: 22px 26px 8px; border-radius: 24px;
+  background: linear-gradient(145deg, rgba(255,255,255,.94), rgba(255,255,255,.72)); border: 1px solid rgba(255,255,255,.95);
+  box-shadow: inset 0 1px 0 #fff, 0 30px 80px -34px rgba(16,42,94,.38); }
+.lg-mark { width: 54px; height: 54px; border-radius: 16px; display: grid; place-items: center; margin-bottom: 14px;
+  background: linear-gradient(145deg, #3D9BFF, #0071E3); color: #fff; font-size: 26px; font-weight: 700;
+  box-shadow: 0 12px 28px -12px rgba(0,113,227,.7); }
+.lg-foot { font-size: 12px; color: #86868B; text-align: center; margin-top: 14px; }
+</style>""", unsafe_allow_html=True)
+
+
+def login_header() -> None:
+    st.markdown("<div class='lg-mark'>₹</div><div class='eyebrow'>Saffron Valley Foods · Finance</div>"
+                "<div class='title' style='font-size:32px'>Sign in</div>"
+                "<div class='meta'>November collections & receivables</div>", unsafe_allow_html=True)
+
+
+def login_footer() -> None:
+    st.markdown("<div class='lg-foot'>For Saffron Valley Finance and invited reviewers. "
+                "This app only reads data; it never moves money or posts to Tally.</div>", unsafe_allow_html=True)
 
 
 LOADER_CSS = """<style>

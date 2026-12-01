@@ -172,3 +172,55 @@ def test_visual_data_cannot_break_out_of_its_script_block():
     for page in ("viz_view.html", "moneymap_view.html"):
         src = (pathlib.Path(__file__).resolve().parent.parent / "recon" / page).read_text()
         assert '/[&<>"\']/g' in src
+
+
+def test_sign_in_checks_hashes_and_fails_closed():
+    import auth
+    h = auth.hash_password("correct horse battery")
+    assert h.startswith("pbkdf2_sha256$600000$") and "correct" not in h
+    users = {"reviewer": h}
+    assert auth.check(users, "reviewer", "correct horse battery")
+    assert auth.check(users, " Reviewer ", "correct horse battery")          # username is case/space-insensitive
+    assert not auth.check(users, "reviewer", "correct horse batter")
+    assert not auth.check(users, "someone", "correct horse battery")
+    assert not auth.check({}, "reviewer", "correct horse battery")           # nobody configured: locked
+    assert not auth.verify("x", "md5$1$00$00") and not auth.verify("x", "garbage")
+
+
+def _with_extra_northstar(csv_text):
+    from recon.loaders import RawFile
+    from recon.pipeline import compute, default_files, read_settings
+    files = default_files() + [RawFile("northstar_bank_extra_test.csv", csv_text.encode(), "", "test")]
+    return compute(files, read_settings())
+
+
+def test_unexplained_short_payment_needs_a_person():
+    o = _with_extra_northstar("Txn Date,Ref No,Description,Withdrawal Amt,Deposit Amt,Closing Balance\n"
+                              "30-Nov-2026,NSB-T01,NEFT CR-GANESH WHOLESALE INV-1035,,40000.00,\n")
+    r = o.matches.set_index("ref").loc["NSB-T01"]
+    assert r.status == "Needs a person" and r.left_open > 0
+
+
+def test_customer_account_number_is_not_an_internal_transfer():
+    o = _with_extra_northstar("Txn Date,Ref No,Description,Withdrawal Amt,Deposit Amt,Closing Balance\n"
+                              "30-Nov-2026,NSB-T02,NEFT CR-GANESH WHOLESALE A/C 918020012345-INV1035,,53760.00,\n")
+    assert o.matches.set_index("ref").loc["NSB-T02"].status != "Not a customer receipt"
+
+
+def test_blank_balance_and_blank_refs_dont_break_the_cash_position():
+    o = _with_extra_northstar("Txn Date,Ref No,Description,Withdrawal Amt,Deposit Amt,Closing Balance\n"
+                              "30-Nov-2026,,UPI/CR/1/WALKIN,,500.00,\n"
+                              "30-Nov-2026,,UPI/CR/2/WALKIN2,,700.00,\n"
+                              ",NSB-T03,HALF FILLED ROW,,,\n")
+    ns = o.inputs.bank[o.inputs.bank.bank == "Northstar"]
+    assert ns.balance.notna().all() and o.cash["opening"] > 1_000_000           # derived, not zeroed
+    assert len(ns[ns.narration.str.contains("WALKIN")]) == 2                    # blank refs don't collapse
+    assert "NSB-T03" not in set(o.inputs.bank.ref)                              # incomplete row rejected, not used
+
+
+def test_incomplete_call_back_keeps_the_fraud_hold():
+    import pandas as pd
+    from recon.pipeline import compute, default_files, read_settings
+    half = pd.DataFrame([{"vendor_code": "V02", "account_last4": "", "verified_by": "", "verified_on": "", "method": ""}])
+    o = compute(default_files(), read_settings(), overrides={"vendor_bank_verifications.csv": half})
+    assert o.payment_run.set_index("bill_no").loc["B-506"].action == "Pay after call-back"

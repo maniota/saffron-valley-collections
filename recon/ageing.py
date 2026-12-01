@@ -21,7 +21,7 @@ def bucket(dpd: int) -> str:
 def ageing(res: Result, as_of) -> pd.DataFrame:
     rows = []
     for inv in res.ledger.values():
-        if inv.open <= TOL:
+        if inv.open <= TOL or inv.date > as_of:  # invoices after the cut-off aren't owed yet at the cut-off
             continue
         c = res.book.get(inv.cust)
         due = inv.date + timedelta(days=c.credit_days)
@@ -134,6 +134,6 @@ def dso(res: Result, age: pd.DataFrame, as_of, target_date, target_dso: float) -
         dso_gross=gross / sales * days if sales else None, dso_net=net / sales * days if sales else None,
         overdue=age[(age.days_past_due.fillna(0) > 0)].balance.sum(),
         carried_not_due=carried, carried_items=not_due_at_target, collected_in_month_share=collected_in_month,
-        target_dso=target_dso, target_ar=ar_needed, best_case_ar=ar_best, best_case_dso=ar_best / next_sales * tdays,
+        target_dso=target_dso, target_ar=ar_needed, best_case_ar=ar_best, best_case_dso=ar_best / next_sales * tdays if next_sales else None,
         gap=ar_best - ar_needed,
     )
