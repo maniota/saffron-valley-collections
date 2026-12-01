@@ -217,6 +217,71 @@ def page_bank_credits():
                "(TDS u/s 194Q, an approved credit note, an early-payment discount inside its window). Everything else "
                "goes to a person. Suggested matches are applied provisionally and flagged.")
 
+# ---------------------------------------------------------------- 1b. post to Tally (prepared here, imported by a person)
+def page_tally():
+    st.subheader("Post November's collections to Tally")
+    st.markdown("**The app prepares the receipt entries. Your accountant checks them and imports the file into Tally.** "
+                "Nothing is sent to Tally from here: the brief says the tool must never post to a ledger, and Tally runs "
+                "on the company's own PC.")
+    led = tally.ledgers(read_config("tally_ledgers.csv"))
+    # ready entries first, then the ones waiting for a person, then the ones Tally probably has already
+    ents = sorted(tally.entries(o, led), key=lambda e: (not e["ready"], e["in_tally"], e["date"]))
+    grid = pd.DataFrame([{
+        "Include": e["ready"], "Date": f"{e['date']:%d %b}", "Bank": f"{e['bank']} · {e['ref']}", "Amount (₹)": rs(e["amount"]),
+        "Credited to": e["party"], "Status": e["status"],
+        "In Tally already?": "Probably" if e["in_tally"] else "No",
+        "Entry": tally.summary(e), "Do first in Tally": "; ".join(e["first"])} for e in ents])
+    ready_n = int(grid.Include.sum())
+    in_tally_n = sum(1 for e in ents if e["in_tally"])
+    person_n = sum(1 for e in ents if e["status"] == "Needs a person")
+    ui.cards([
+        dict(label="Ready to post", value=ready_n, unit=f"of {len(ents)}", dot="green",
+             sub="Settled credits Tally hasn't seen: Coastal and Northstar 28-30 Nov. Ticked below"),
+        dict(label="Probably already in Tally", value=in_tally_n, dot="orange",
+             sub="Northstar statement to 27 Nov (that's how the team got ₹15.4 L). Unticked: check first"),
+        dict(label="Waiting for a person", value=person_n, dot="red",
+             sub="Unticked. Tick one only after someone has answered its question"),
+        dict(label="Do first in Tally", value=len({f for e in ents if e["ready"] for f in e["first"]}), dot="orange",
+             sub="Branch invoices and late credit notes to enter before importing"),
+    ])
+    st.markdown("**How the entries reach Tally:** 1) tick the entries to post below · 2) do the *Do first in Tally* steps · "
+                "3) download the import file · 4) in TallyPrime: **Gateway of Tally > Import > Transactions**, choose the "
+                "file, then check the receipts against the bank statement.")
+    widths = {"Date": 64, "Bank": 120, "Amount (₹)": 96, "Credited to": 170, "Status": 150, "In Tally already?": 96,
+              "Entry": 420, "Do first in Tally": 200}
+    rh = ui.wrap_row_height(grid, {c: widths[c] for c in ["Bank", "Credited to", "Status", "Entry", "Do first in Tally"]})
+    edited = st.data_editor(
+        grid, hide_index=True, width="stretch", key="tally_grid", row_height=rh, height=min(40 + rh * len(grid), 1300),
+        disabled=[c for c in grid.columns if c != "Include"],
+        column_config={"Include": st.column_config.CheckboxColumn("Include", width=84),
+                       **{c: st.column_config.TextColumn(c, width=w) for c, w in widths.items()}})
+    chosen = [e for e, inc in zip(ents, edited.Include, strict=True) if inc]
+    st.caption("The bounced cheque isn't listed: the deposit and its return cancel out.")
+    firsts = sorted({f for e in chosen for f in e["first"]})
+    if firsts:
+        st.warning("**Before importing, do these in Tally:** " + " · ".join(firsts))
+    total = sum(e["amount"] for e in chosen)
+    c1, c2, c3 = st.columns([1.4, 1, 1])
+    c1.markdown(f"**{len(chosen)} entries · {rs(total)}** selected")
+    c2.download_button("Download Tally import file (XML)", tally.to_xml(chosen, led["company"]).encode(),
+                       file_name="tally_receipts_nov2026.xml", mime="application/xml", disabled=not chosen, width="stretch")
+    c3.download_button("Download the entries (CSV)", tally.lines_table(chosen).to_csv(index=False).encode(),
+                       file_name="tally_entries_nov2026.csv", mime="text/csv", disabled=not chosen, width="stretch")
+    st.info("**First time only:** the ledger names (bank accounts, TDS, discounts) come from data/config/tally_ledgers.csv "
+            "and must match the company's Tally exactly, so have the accountant confirm them, and import the first file "
+            "into a test copy of the company.")
+    notes = pd.DataFrame([{"Bank": f"{e['bank']} · {e['ref']}", "Credited to": e["party"], "Note": e["note"]}
+                          for e in ents if e.get("note")])
+    if len(notes):
+        with st.expander(f"Notes on {len(notes)} of the entries"):
+            ui.table(notes)
+    with st.expander("See every debit and credit line"):
+        lines = tally.lines_table(chosen)
+        for col in ("Dr (₹)", "Cr (₹)"):
+            if col in lines:
+                lines[col] = lines[col].map(lambda x: rs(x) if pd.notna(x) else "")
+        ui.table(lines)
+
 # ---------------------------------------------------------------- 2. ageing
 def page_owed():
     st.subheader(f"Who owes what, as of {as_of:%d %b %Y}")
@@ -510,7 +575,7 @@ def page_downloads():
     st.download_button("Download tally_receipts_nov2026.xml", tally.to_xml(ready, led["company"]).encode(),
                        file_name="tally_receipts_nov2026.xml", mime="application/xml")
     st.caption(f"The Tally file holds the {len(ready)} settled receipts Tally doesn't have yet, for an accountant to "
-               "check and import. The app itself never posts anything.")
+               "check and import. To choose entries one by one, use the Post to Tally tab. The app itself never posts anything.")
 
 # ---------------------------------------------------------------- 7. money map
 def page_money_map():
@@ -529,7 +594,7 @@ def page_money_map():
 
 # ---------------------------------------------------------------- tabs along the top
 overview_cards()
-TABS = [("Bank credits", page_bank_credits), ("Who owes what", page_owed),
+TABS = [("Bank credits", page_bank_credits), ("Post to Tally", page_tally), ("Who owes what", page_owed),
         ("Stop supply?", page_stop), ("Invoices & reminders", page_outreach), ("Friday payment run", page_payrun), ("DSO target", page_dso),
         ("Data problems", page_issues), ("Downloads", page_downloads), ("Money map", page_money_map)]
 for tab, (_, render) in zip(st.tabs([name for name, _ in TABS]), TABS, strict=True):
