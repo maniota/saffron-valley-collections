@@ -224,3 +224,19 @@ def test_incomplete_call_back_keeps_the_fraud_hold():
     half = pd.DataFrame([{"vendor_code": "V02", "account_last4": "", "verified_by": "", "verified_on": "", "method": ""}])
     o = compute(default_files(), read_settings(), overrides={"vendor_bank_verifications.csv": half})
     assert o.payment_run.set_index("bill_no").loc["B-506"].action == "Pay after call-back"
+
+
+def test_problem_board_pictures_each_problem(o):
+    """The Data problems board turns every problem into a card a non-finance reader can follow."""
+    from recon import viz
+    p = viz.problems(o)
+    cards = [c for g in p["groups"] for c in g["cards"]]
+    kinds = {(c["kind"], c.get("doc") or c.get("who")) for c in cards}
+    assert ("dup_doc", "INV-1027") in kinds                                   # invoice listed twice
+    assert ("paid_twice", "INV-1012") in kinds                                # Patil paid twice
+    assert ("math", "NGP-0089") in kinds and ("gap", "NGP-0088") in kinds     # wrong total, missing invoice
+    assert any(c["kind"] == "bill_twice" and c["bills"] == ["B-508", "B-509"] for c in cards)
+    assert any(c["kind"] == "fraud" and c["fake"] == "sharma-packagng.in" for c in cards)
+    late = next(c for c in cards if c["kind"] == "late")
+    assert late["rows"][0]["name"].startswith("Vidarbha") and late["rows"][0]["days"] == 36
+    assert all(c["title"] and c["group"] in {"twice", "wrong", "late", "check"} for c in cards)

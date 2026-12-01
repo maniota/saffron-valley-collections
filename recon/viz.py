@@ -170,3 +170,150 @@ def dsobars(o) -> dict:
     rows = dso_plan.scenarios(o)
     return dict(type="dsobars", target=25, rows=[dict(label=r["scenario"], dso=r["dso_31dec"], cost=r["discount_cost"],
                                                       meets=r["meets_25"]) for r in rows])
+
+
+# ------------------------------------------------------------------ data problems, as pictures
+PROBLEM_GROUPS = [
+    ("twice", "Counted or paid twice", "The same thing appears two times. Counting or paying both would be wrong."),
+    ("wrong", "Wrong or missing", "A number that doesn't add up, a document that's missing, or an ID that doesn't match."),
+    ("late", "Not paid yet, and late", "Invoices past their due date that nobody has paid."),
+    ("check", "Needs a check", "Not wrong yet, but someone should confirm it before it's trusted."),
+]
+
+
+def _money(x) -> str:
+    return f"₹{inr(round(float(x)))}"
+
+
+def _nums(s: str) -> list[float]:
+    return [float(x.replace(",", "")) for x in re.findall(r"\d[\d,]*\.?\d*", s or "")]
+
+
+def problems(o) -> dict:
+    """Every data problem in the month as a small picture: what's wrong, whose it is, how much, what to do."""
+    cards = []
+    inv = o.inputs.invoices.drop_duplicates("invoice_no", keep="last").set_index("invoice_no")
+
+    def who_of(no):
+        return short(str(inv.party_name.get(no, "")), 26) if no in inv.index else ""
+
+    for it in o.inputs.issues:
+        issue, impact, action, item = (_clean(it.get(k, "")) for k in ("issue", "impact", "action", "item"))
+        sev = it.get("severity", "Low")
+        first = _sentences(impact)[0] if impact else ""  # one sentence on the card; the table has it all
+        base = dict(severity=sev, item=item, issue=issue, impact=first, todo=action)
+        if "appears twice" in issue:
+            amt = _nums(impact.split("by")[-1])
+            cards.append(dict(base, group="twice", kind="dup_doc", title="Same invoice listed twice",
+                              who=who_of(item), doc=item, money=_money(amt[0]) if amt else "",
+                              result="Counted once"))
+        elif "Same customer entered twice" in issue:
+            recs = re.findall(r"(C\d+) '([^']+)' (\d+) days", issue)
+            keep = re.search(r"one customer, (C\d+), on (\d+)", impact)
+            cards.append(dict(base, group="twice", kind="dup_customer", title="Same customer set up twice",
+                              who=short(recs[0][1], 26) if recs else item,
+                              records=[dict(code=c, name=n, days=d) for c, n, d in recs],
+                              result=f"Treated as one: {keep.group(1)}, {keep.group(2)} days" if keep else ""))
+        elif re.search(r"says total .* but taxable", issue):
+            n = _nums(issue.split("says total")[-1])
+            stated, taxable, tax, right = (n + [0, 0, 0, 0])[:4]
+            cards.append(dict(base, group="wrong", kind="math", title="Invoice total doesn't add up",
+                              who=who_of(item), doc=item, taxable=_money(taxable), tax=_money(tax), right=_money(right),
+                              stated=_money(stated), diff=_money(stated - right)))
+        elif "missing from the series" in issue:
+            m = re.match(r"([A-Z]+)-(\d+)", item)
+            series = []
+            if m:
+                pre, width = m.group(1), len(m.group(2))
+                have = sorted(int(x.split("-")[1]) for x in inv.index if str(x).startswith(pre + "-"))
+                lo, hi = min(have + [int(m.group(2))]), max(have + [int(m.group(2))])
+                series = [dict(no=f"{pre}-{k:0{width}d}", ok=k in have) for k in range(lo, hi + 1)]
+            cards.append(dict(base, group="wrong", kind="gap", title="Invoice missing from the series",
+                              who="Nagpur branch" if item.startswith("NGP") else "", doc=item, series=series))
+        elif "doesn't match" in issue and "GSTIN" in issue:
+            g = re.findall(r"\b\d{2}[A-Z0-9]{12,13}\b", issue)
+            cards.append(dict(base, group="wrong", kind="mismatch", title="Tax ID (GSTIN) doesn't match the customer list",
+                              who=who_of(item), doc=item, on_doc=g[0] if g else "", on_file=g[1] if len(g) > 1 else ""))
+        elif "not in the customer master" in issue:
+            gl = re.search(r"GSTIN has (\d+) characters", issue)
+            name = re.search(r"billed to '([^']+)'", issue)
+            cards.append(dict(base, group="check", kind="unknown", title="Customer isn't in the customer list",
+                              who=name.group(1) if name else who_of(item), doc=item,
+                              gstin_len=int(gl.group(1)) if gl else None))
+        elif "approved by" in issue and "outside the credit notes file" in issue:
+            cards.append(dict(base, group="check", kind="approval", title="Credit note approved by email, not in the file",
+                              who="Metro FreshMart" if "Metro" in issue else "", doc=item,
+                              money=("₹" + re.search(r"₹([\d,]+)", issue).group(1)) if re.search(r"₹([\d,]+)", issue) else ""))
+        elif "is a scan" in issue:
+            cards.append(dict(base, group="check", kind="scan", title="Invoice read from a scan",
+                              who=who_of(item), doc=item))
+        else:
+            cards.append(dict(base, group="check", kind="generic", title=issue.split(".")[0][:70], who="", doc=item))
+
+    # paid twice by a customer (bank matching)
+    m = o.matches.set_index("ref", drop=False)
+    for r in o.matches[o.matches.reason.str.contains("already fully settled|duplicate payment", case=False, na=False)].itertuples():
+        first = re.search(r"\(by ([A-Z]+-[A-Z]?\d+)\)", r.reason or "")
+        pays = []
+        if first and first.group(1) in m.index:
+            f = m.loc[first.group(1)]
+            pays.append(dict(date=f"{f.date:%d %b}", amount=_money(f.amount), ref=f.ref, tone="green"))
+        pays.append(dict(date=f"{r.date:%d %b}", amount=_money(r.amount), ref=r.ref, tone="red"))
+        cards.append(dict(group="twice", kind="paid_twice", severity="High", title="Customer paid the same invoice twice",
+                          who=short(r.customer, 26), doc=r.invoices, payments=pays, money=_money(r.amount),
+                          impact=f"{_money(r.amount)} came in a second time for {r.invoices}.", todo=_clean(r.action),
+                          issue=_clean(r.reason), item=r.ref))
+
+    # vendor bills: duplicates, already paid, unapproved, the lookalike bank change
+    for r in o.payment_run.itertuples():
+        why = _clean(r.reason)
+        if r.action != "Exclude" and not why.startswith(("OVERDUE", "Due")) and "lookalike" not in why:
+            continue
+        if why.startswith("Duplicate of"):
+            other = re.search(r"Duplicate of (B-\d+)", why).group(1)
+            cards.append(dict(group="twice", kind="bill_twice", severity="High", title="Same vendor bill entered twice",
+                              who=short(r.vendor, 26), bills=[other, r.bill_no], doc=r.vendor_invoice,
+                              money=_money(r.bill_amount), impact=f"Paying both would pay {_money(r.bill_amount)} twice.",
+                              todo="Pay once; cancel the copy.", issue=why, item=r.bill_no))
+        elif why.startswith("Already paid"):
+            when = re.search(r"Already paid on (\d+ \w+)", why)
+            cards.append(dict(group="twice", kind="bill_paid", severity="High", title="Bill already paid, still open",
+                              who=short(r.vendor, 26), doc=r.bill_no, money=_money(r.bill_amount),
+                              paid_on=when.group(1) if when else "", impact="Paying it on Friday would pay it twice.",
+                              todo="Close the bill in the books.", issue=why, item=r.bill_no))
+        elif why.startswith("Not approved"):
+            cards.append(dict(group="check", kind="unapproved", severity="Medium", title="Bill nobody has approved",
+                              who=short(r.vendor, 26), doc=r.bill_no, money=_money(r.bill_amount),
+                              impact="Kept out of the payment run.", todo="Get approval first.", issue=why, item=r.bill_no))
+        elif "lookalike" in why and r.action in ("Pay after call-back", "Hold") and not any(
+                c.get("kind") == "fraud" for c in cards):
+            doms = re.findall(r"[a-z0-9-]+\.(?:in|com)", why)
+            cards.append(dict(group="check", kind="fraud", severity="High", title="Bank details changed by a lookalike email",
+                              who=short(r.vendor, 26), doc=r.vendor_invoice, real=doms[1] if len(doms) > 1 else "",
+                              fake=doms[0] if doms else "", impact="Paying the new account could send the money to a fraudster.",
+                              todo="Call the vendor on a number already on file before paying.", issue=why, item=r.bill_no))
+
+    # not paid yet, and late (one card, a row per customer)
+    a = o.ageing[(o.ageing.days_past_due.fillna(0) > 0) & (o.ageing.bucket != "Unapplied credit")]
+    if len(a):
+        rows = []
+        for cust, g in a.groupby("customer"):
+            g = g.sort_values("days_past_due", ascending=False)
+            rows.append(dict(name=short(cust, 26), invoices=", ".join(g.invoice_no), days=int(g.days_past_due.max()),
+                             amount=_money(g.balance.sum()), value=float(g.balance.sum())))
+        rows.sort(key=lambda x: -x["days"])
+        cards.append(dict(group="late", kind="late", severity="High" if rows[0]["days"] > 30 else "Medium",
+                          title=f"{len(rows)} customers haven't paid on time", who="", rows=rows,
+                          money=_money(a.balance.sum()), stop_days=int(o.settings.get("stop_days", 30)),
+                          impact=f"{_money(a.balance.sum())} is past its due date.",
+                          todo="Chase the oldest first; the Stop supply page has the rule.", issue="", item=""))
+
+    order = {"High": 0, "Medium": 1, "Low": 2}
+    cards.sort(key=lambda c: order.get(c.get("severity"), 3))
+    groups = []
+    for key, name, blurb in PROBLEM_GROUPS:
+        g = [c for c in cards if c["group"] == key]
+        if g:
+            groups.append(dict(key=key, name=name, blurb=blurb, cards=g))
+    counts = {g["name"]: len(g["cards"]) for g in groups}
+    return dict(type="problems", groups=groups, counts=counts, total=len(cards))

@@ -64,7 +64,7 @@ recon/
   exports.py           CSVs, the 15.4 L bridge, DSO explanation
   dso_plan.py          what early-payment discounts would do to DSO on 31 Dec (scenarios + calculator)
   moneymap.py          every bank line shaped for the money map: money in -> accounts -> money out (moneymap_view.html, D3)
-  viz.py               data for the visual at the top of each tab: payer cards for bank credits, who-owes bars, stop-line bars,
+  viz.py               data for the visual on each page: bank-credit summary, who-owes bars, stop-line bars, data-problem board,
                        cash waterfall, DSO options (viz_view.html, D3)
   tally.py             Tally receipt entries + XML import file for an accountant to check and import (never posts)
 auth.py                sign-in: PBKDF2 password hashes from Streamlit Secrets, fail closed

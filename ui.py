@@ -44,7 +44,7 @@ CSS = f"""
 }}
 header[data-testid="stHeader"] {{ background: rgba(245,245,247,.55); backdrop-filter: blur(20px) saturate(180%);
   -webkit-backdrop-filter: blur(20px) saturate(180%); }}
-.block-container {{ padding-top: 5rem; max-width: 1380px; }}
+.block-container {{ padding-top: 5rem; padding-left: 2.4rem; padding-right: 2.4rem; max-width: 1440px; }}
 h1, h2, h3, [data-testid="stHeading"] * {{ letter-spacing: -.022em; color: var(--ink); }}
 h3 {{ font-weight: 650 !important; font-size: 1.35rem !important; }}
 
@@ -239,6 +239,58 @@ def wrap_row_height(df, widths: dict, char_px: float = 6.9, line_px: int = 19) -
                     cur_len += (1 if cur_len else 0) + len(word)
             lines = max(lines, n)
     return max(66, min(180, 26 + line_px * lines))  # a line of breathing room
+
+
+TABLE_CSS = """<style>
+.sv-tbl { overflow: auto; border-radius: 14px; border: 1px solid rgba(0,0,0,.08); background: rgba(255,255,255,.9);
+  margin: 6px 0 16px; box-shadow: 0 8px 24px -18px rgba(16,42,94,.25); }
+.sv-tbl table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 13px; line-height: 1.45; }
+.sv-tbl th { position: sticky; top: 0; z-index: 1; text-align: left; font-weight: 700; color: #1D1D1F; background: #F2F3F7;
+  padding: 8px 9px; border-bottom: 1px solid rgba(0,0,0,.1); vertical-align: bottom; }
+.sv-tbl td { padding: 8px 9px; border-bottom: 1px solid rgba(0,0,0,.06); vertical-align: top; color: #1D1D1F;
+  overflow-wrap: break-word; }
+.sv-tbl tr:last-child td { border-bottom: none; }
+.sv-tbl tbody tr:hover td { background: rgba(0,113,227,.045); }
+.sv-tbl td.num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.sv-tbl th.num { text-align: right; }
+.sv-tbl td.nw { white-space: nowrap; }
+.sv-tbl td.lt { overflow-wrap: anywhere; }
+.sv-tbl .bd.w { white-space: normal; border-radius: 8px; line-height: 1.3; padding: 3px 8px; }
+.sv-tbl.cp table { font-size: 12px; } .sv-tbl.cp th, .sv-tbl.cp td { padding: 7px 5px; } .sv-tbl.cp .bd { font-size: 11px; padding: 2px 7px; }
+.sv-tbl .bd { display: inline-block; padding: 2px 9px; border-radius: 980px; font-weight: 650; font-size: 12px; white-space: nowrap; }
+</style>"""
+
+
+def table(df, badges: dict | None = None, max_height: int = 760) -> None:
+    """A read-only table where nothing is hidden: every cell wraps and each row is as tall as its own text.
+    Short values stay on one line, rupee amounts are right-aligned, the header stays put while you scroll,
+    and `badges` colours a column, e.g. {"Status": STATUS_TONE}. Every value is HTML-escaped."""
+    badges = badges or {}
+    shown = df.astype(str).replace({"nan": "", "None": "", "NaT": "", "<NA>": ""})
+    cls, mins = {}, {}
+    for c in df.columns:
+        vals = [v for v in shown[c] if v]
+        longest = max([0] + [len(v) for v in vals])
+        money = vals and sum(v.lstrip("−-").startswith("₹") for v in vals) >= 0.6 * len(vals)
+        cls[c] = "num" if money else ("nw" if longest <= 12 or (c in badges and longest <= 14) else "lt" if longest > 50 else "")
+        mins[c] = 180 if longest > 120 else 120 if longest > 50 else 0
+    if len(df.columns) >= 11:
+        mins = {c: int(v * 0.7) for c, v in mins.items()}
+    head = "".join(f"<th class='{'num' if cls[c] == 'num' else ''}' style='min-width:{mins[c]}px'>{html.escape(str(c))}</th>"
+                   for c in df.columns)
+    rows = []
+    for _, r in shown.iterrows():
+        cells = []
+        for c in df.columns:
+            v = html.escape(r[c])
+            if c in badges and r[c] in badges[c]:
+                fg, bg = TONES[badges[c][r[c]]]
+                v = f"<span class='bd{' w' if len(r[c]) > 14 else ''}' style='color:{fg};background:{bg}'>{v}</span>"
+            cells.append(f"<td class='{cls[c]}'>{v}</td>")
+        rows.append("<tr>" + "".join(cells) + "</tr>")
+    compact = " cp" if len(df.columns) >= 11 else ""  # wide tables: a little smaller so every column fits
+    st.markdown(f"{TABLE_CSS}<div class='sv-tbl{compact}' style='max-height:{max_height}px'><table><thead><tr>{head}</tr></thead>"
+                f"<tbody>{''.join(rows)}</tbody></table></div>", unsafe_allow_html=True)
 
 
 def cards(items: list[dict], columns: int | None = None) -> None:

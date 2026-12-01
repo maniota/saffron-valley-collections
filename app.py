@@ -199,14 +199,7 @@ def page_bank_credits():
     view["Bank"] = view.bank + " · " + view.ref
     show = view[["Date", "Bank", "Amount", "status", "customer", "invoices", "reason", "action", "narration"]]
     show.columns = ["Date", "Bank", "Amount", "Status", "Customer", "Invoice(s)", "Why", "What to do", "Bank narration"]
-    # Rows taller than 64px make Streamlit wrap text in every cell, so the row height is set to fit the longest
-    # text in full, and the columns are sized so the reason and the next step both fit on screen.
-    widths = {"Date": 72, "Bank": 108, "Amount": 98, "Status": 130, "Customer": 134, "Invoice(s)": 96,
-              "Why": 412, "What to do": 170, "Bank narration": 200}
-    rh = ui.wrap_row_height(show, {c: widths[c] for c in ["Bank", "Status", "Customer", "Why", "What to do", "Bank narration"]})
-    st.dataframe(show.style.apply(ui.badge_styler(ui.STATUS_TONE), subset=["Status"]), hide_index=True, width="stretch",
-                 row_height=rh, height=min(40 + rh * len(show), 1500),
-                 column_config={c: st.column_config.TextColumn(width=w) for c, w in widths.items()})
+    ui.table(show, badges={"Status": ui.STATUS_TONE}, max_height=900)
     st.caption("Auto-match rule: payer, invoice and amount all agree, or the difference is explained by a fixed rule "
                "(TDS u/s 194Q, an approved credit note, an early-payment discount inside its window). Everything else "
                "goes to a person. Suggested matches are applied provisionally and flagged.")
@@ -258,7 +251,11 @@ def page_tally():
     c3.download_button("Download the entries (CSV)", tally.lines_table(chosen).to_csv(index=False).encode(),
                        file_name="tally_entries_nov2026.csv", mime="text/csv", disabled=not chosen, width="stretch")
     with st.expander("See every debit and credit line"):
-        st.dataframe(tally.lines_table(chosen), hide_index=True, width="stretch")
+        lines = tally.lines_table(chosen)
+        for col in ("Dr (₹)", "Cr (₹)"):
+            if col in lines:
+                lines[col] = lines[col].map(lambda x: rs(x) if pd.notna(x) else "")
+        ui.table(lines)
 
 # ---------------------------------------------------------------- 2. ageing
 def page_owed():
@@ -277,24 +274,28 @@ def page_owed():
     buckets = (age[age.bucket != "Unapplied credit"].groupby("bucket").balance.sum()
                .reindex(["Not due", "1-30 days overdue", "31-60 days overdue", "61-90 days overdue", "90+ days overdue"])
                .fillna(0))
-    st.dataframe(pd.DataFrame({"Bucket": buckets.index, "Amount": buckets.map(rs).values,
-                               "Share": (buckets / max(gross, 1) * 100).round(0).astype(int).astype(str).add("%").values}),
-                 hide_index=True)
+    ui.table(pd.DataFrame({"How late": buckets.index, "Amount (₹)": buckets.map(rs).values,
+                           "Share of what's owed": (buckets / max(gross, 1) * 100).round(0).astype(int).astype(str).add("%").values}))
     view = cs.copy()
     for col in ["total_owed", "unapplied_credit", "net_balance", "not_due", "overdue", "disputed"]:
         view[col] = view[col].map(rs)
     view = view[["customer", "credit_days", "total_owed", "unapplied_credit", "net_balance", "not_due", "overdue",
                  "disputed", "max_days_past_due"]]
-    view.columns = ["Customer", "Credit days", "Owed", "Held for them", "Net", "Not due", "Overdue", "Disputed",
-                    "Max days past due"]
-    st.dataframe(view, hide_index=True, width="stretch")
+    view.columns = ["Customer", "Credit days", "Owed (₹)", "Held for them (₹)", "Net (₹)", "Not due (₹)", "Overdue (₹)",
+                    "Disputed (₹)", "Oldest invoice, days late"]
+    ui.table(view)
     with st.expander("Invoice by invoice"):
         a = age.copy()
         for col in ["invoice_amount", "credit_notes", "received", "tds_discount", "balance", "disputed"]:
             a[col] = a[col].map(rs)
-        st.dataframe(a[["customer", "invoice_no", "invoice_date", "due_date", "days_past_due", "bucket", "invoice_amount",
-                        "credit_notes", "received", "tds_discount", "balance", "disputed", "notes"]],
-                     hide_index=True, width="stretch")
+        a["days_past_due"] = a.days_past_due.map(lambda x: "" if pd.isna(x) else f"{int(x)} days")
+        for col in ("invoice_date", "due_date"):
+            a[col] = pd.to_datetime(a[col]).dt.strftime("%d %b").fillna("")
+        a = a[["customer", "invoice_no", "invoice_date", "due_date", "days_past_due", "bucket", "invoice_amount",
+               "credit_notes", "received", "tds_discount", "balance", "disputed", "notes"]]
+        a.columns = ["Customer", "Invoice", "Invoice date", "Due date", "Days late", "How late", "Invoice (₹)",
+                     "Credit notes (₹)", "Received (₹)", "TDS / discount (₹)", "Still owed (₹)", "Disputed (₹)", "Notes"]
+        ui.table(a)
     with st.expander("Why this isn't Rs 15.4 lakh"):
         st.markdown(cur(exports.bridge_markdown(o)))
 
@@ -309,8 +310,7 @@ def page_stop():
     v["overdue"] = v.overdue.map(rs)
     v["net_balance"] = v.net_balance.map(rs)
     v.columns = ["Customer", "What to do", "Overdue (₹)", "Net balance (₹)", "Oldest invoice, days late", "Why"]
-    st.dataframe(v.style.apply(ui.badge_styler(ui.REC_TONE), subset=["What to do"]),
-                 hide_index=True, width="stretch", column_config={"Why": st.column_config.TextColumn(width="large")})
+    ui.table(v, badges={"What to do": ui.REC_TONE})
 
 # ---------------------------------------------------------------- 4. payment run
 def page_payrun():
@@ -344,12 +344,12 @@ def page_payrun():
         v[col] = v[col].map(rs)
     v = v[["bill_no", "vendor", "msme", "due_date", "bill_amount", "discount", "pay_amount", "held_amount", "action",
            "pay_by", "pay_to", "northstar_after", "reason", "checks"]]
-    v.columns = ["Bill", "Vendor", "MSME", "Due", "Bill amount", "Discount", "Pay", "Held back", "Action", "Pay by",
-                 "Pay to", "Northstar after", "Why", "Checks"]
-    st.dataframe(v.style.apply(ui.badge_styler(ui.ACTION_TONE), subset=["Action"]),
-                 hide_index=True, width="stretch",
-                 column_config={"Why": st.column_config.TextColumn(width="large"),
-                                "Checks": st.column_config.TextColumn(width="large")})
+    v.columns = ["Bill", "Vendor", "MSME", "Due", "Bill amount (₹)", "Discount (₹)", "Pay (₹)", "Held back (₹)",
+                 "Action", "Pay by", "Pay to", "Northstar after (₹)", "Why", "Checks"]
+    v["Why"] = v.Why + v.Checks.map(lambda c: f" Checks: {c}." if c else "")
+    # the running Northstar balance is the waterfall above; it stays in the CSV download
+    v = v.drop(columns=["Checks", "Northstar after (₹)"]).rename(columns={"Why": "Why, and the checks behind it"})
+    ui.table(v, badges={"Action": ui.ACTION_TONE})
     st.caption("Never late beats 'stretch to 60 days'. Paying anyone after their agreed date is paying late, and for "
                "micro/small vendors it also triggers MSMED Act interest. So each bill is paid on its due date (or "
                "earlier to take a discount), never past it.")
@@ -369,9 +369,8 @@ def page_dso():
     view["meets_25"] = view.meets_25.map({True: "Meets 25", False: "Misses"})
     view["discount_cost"] = view.discount_cost.map(rs)
     view["receivables_31dec"] = view.receivables_31dec.map(rs)
-    view.columns = ["Scenario", "DSO on 31 Dec", "Target", "Discount cost", "Receivables on 31 Dec"]
-    st.dataframe(view.style.apply(ui.badge_styler({"Meets 25": "green", "Misses": "red"}), subset=["Target"]),
-                 hide_index=True, width="stretch")
+    view.columns = ["Option", "DSO on 31 Dec", "25-day target", "Discount cost (₹)", "Still owed on 31 Dec (₹)"]
+    ui.table(view, badges={"25-day target": {"Meets 25": "green", "Misses": "red"}})
     st.markdown("**Try your own offer**")
     a, b, c = st.columns(3)
     with a:
@@ -416,16 +415,16 @@ def page_dso():
 # ---------------------------------------------------------------- 6. issues
 def page_issues():
     st.subheader("Problems found in the data")
+    show_viz(viz.problems(o), 1200)
     iss = pd.DataFrame(o.inputs.issues)
     if len(iss):
+        st.markdown("**Every problem found in the files**")
         iss = iss.sort_values("severity", key=lambda s: s.map({"High": 0, "Medium": 1, "Low": 2}))
         for col in ("issue", "impact", "action"):
             iss[col] = iss[col].map(cur)
-        st.dataframe(iss[["severity", "area", "item", "issue", "impact", "action"]].style.apply(
-                         ui.badge_styler({"High": "red", "Medium": "amber", "Low": "gray"}), subset=["severity"]),
-                     hide_index=True,
-                     width="stretch", column_config={"issue": st.column_config.TextColumn(width="large"),
-                                                              "impact": st.column_config.TextColumn(width="large")})
+        iss = iss[["severity", "area", "item", "issue", "impact", "action"]]
+        iss.columns = ["How serious", "Area", "Item", "What's wrong", "What it means", "What to do"]
+        ui.table(iss, badges={"How serious": {"High": "red", "Medium": "amber", "Low": "gray"}})
     st.caption("Files read: " + ", ".join(f"{n} [{r or 'ignored'}]" for n, r, _ in o.inputs.files))
 
 # ---------------------------------------------------------------- 7. downloads
