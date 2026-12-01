@@ -113,6 +113,7 @@ h3 {{ font-weight: 650 !important; font-size: 1.35rem !important; }}
 section[data-testid="stSidebar"] {{ background: rgba(250,250,252,.62); backdrop-filter: blur(30px) saturate(180%);
   -webkit-backdrop-filter: blur(30px) saturate(180%); border-right: 1px solid rgba(0,0,0,.06); }}
 section[data-testid="stSidebar"] > div {{ background: transparent; }}
+.stElementContainer:has(iframe[srcdoc*="stActiveTheme"]) {{ display: none; }}
 /* page menu: app-style rows, the active page in the accent colour */
 [data-testid="stSidebarNav"] a {{ border-radius: 10px; padding: 6px 10px; margin: 1px 0; }}
 [data-testid="stSidebarNav"] a:hover {{ background: rgba(0,113,227,.07); }}
@@ -139,6 +140,18 @@ section[data-testid="stSidebar"] > div {{ background: transparent; }}
 
 def inject() -> None:
     st.markdown(CSS, unsafe_allow_html=True)
+    remember_light_theme()
+
+
+def remember_light_theme() -> None:
+    """Streamlit draws its loading placeholder before this app's light theme arrives, in the theme it last saved
+    for this browser, or the system's (dark on a Mac in dark mode), hence a dark flash on every refresh. Saving
+    "Light" the way Streamlit's own theme menu does makes every later load start light."""
+    import streamlit.components.v1 as components
+    components.html("""<script>
+try { const w = window.parent, key = "stActiveTheme-" + w.location.pathname + "-v2";
+      if (w.localStorage.getItem(key) !== '"Light"') w.localStorage.setItem(key, JSON.stringify("Light")); } catch (e) {}
+</script>""", height=0)
 
 
 def hero(eyebrow: str, title: str, meta: str) -> None:
