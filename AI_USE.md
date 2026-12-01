@@ -15,7 +15,7 @@ app). The AI wrote all of the code; I directed it and made the decisions (see *W
 | Message to Meera | Drafted the one-shot message: urgent risks first, then questions with defaults | I sent it through the Ask Meera form; her reply is the second email below |
 | Code | Wrote the loaders, matching engine, ageing, payment-run proposal, Streamlit app, tests and build script | 59 tests: the provided data plus changed inputs (short payments, blank refs and balances, an incomplete call-back, script-breaking text, recorded decisions and refunds); app checked in a browser against live Drive data |
 | Self-correction | Caught its own bugs: the interest line misread as a sweep, OCR misreading Rs 31,360 at one resolution (it switched to self-validating OCR), a DSO sentence that inverted a percentage, rounding of lakh figures | Each fix re-tested |
-| Meera's second email | Recorded the CN-0042 approval as data. Flagged "use the new bank details" as the fraud pattern. Built the call-back verification path and the Coastal sweep setting; drafted the urgent reply. | Refusing the new bank details until a call-back on a number already on file was my call |
+| Meera's second email | Recorded the CN-0042 approval as data. Flagged "use the new bank details" as the fraud pattern. Built the call-back verification path and the Coastal sweep setting; drafted the urgent reply. | Refusing the new bank details until a call-back on a number already on file was my call; I sent the urgent reply to Meera |
 | Documents | Drafted README, DECISIONS and this file | I directed what they cover; the drafting is the AI's |
 
 ## Where I deliberately did NOT use AI
