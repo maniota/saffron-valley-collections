@@ -32,6 +32,20 @@ st.set_page_config(page_title="Saffron Valley: collections & receivables", layou
 ui.inject()
 user = auth.gate(st, ui)  # sign-in screen; nothing below runs (and no data is read) until someone signs in
 
+# Sign-in notice: the owner is emailed once per sign-in by anyone but admin ([email] login_alert_to in Secrets).
+# It runs in the background, so a slow or failed email never holds up the app.
+if user != "admin" and not st.session_state.get("login_alerted"):
+    st.session_state.login_alerted = True
+    _alert_to, _mail_cfg = mailer.login_alert_to(st), mailer.config(st)
+    if _alert_to and _mail_cfg["key"] and _mail_cfg["sender"]:
+        import threading
+        _when = datetime.now(ZoneInfo("Asia/Kolkata")).strftime("%d %b %Y, %H:%M")
+        try:
+            _where = mailer.device(st.context.headers.get("User-Agent", ""))
+        except Exception:
+            _where = ""
+        threading.Thread(target=mailer.login_alert, args=(_mail_cfg, _alert_to, user, _when, _where), daemon=True).start()
+
 
 def short_name(name: str) -> str:
     """'Metro FreshMart Retail Pvt Ltd' -> 'Metro FreshMart Retail'."""

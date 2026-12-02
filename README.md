@@ -75,7 +75,7 @@ sign-in is required:
 
 ```toml
 [auth.users]          # required: lines printed by scripts/hash_password.py
-[email]               # optional: resend_api_key, from, test_mode = true, test_recipient
+[email]               # optional: resend_api_key, from, test_mode = true, test_recipient, login_alert_to
 [anthropic]           # optional: api_key (Claude for files the app can't use)
 [google]              # optional: decisions_sheet + [google.service_account] (full format in decision_log.py)
 ```

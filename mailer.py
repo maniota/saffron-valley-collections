@@ -7,6 +7,7 @@ Settings live in Streamlit Secrets, never in this public repo:
     from = "Your Name <you@your-verified-domain.com>"
     test_mode = true                      # every email goes to test_recipient instead of the customer
     test_recipient = "you@your-verified-domain.com"
+    login_alert_to = "you@example.com"    # optional: you're emailed whenever someone other than admin signs in
 
 It sends email only: it can't move money or touch the books. The app lets only the admin send, one previewed
 email at a time, after ticking a confirmation box.
@@ -73,3 +74,34 @@ def send(cfg: dict, to: str, subject: str, text: str, html: str,
         return False, f"Resend refused it ({e.code}){': ' + msg if msg else ''}"
     except Exception as e:  # network trouble
         return False, f"Couldn't reach Resend ({type(e).__name__})."
+
+
+def login_alert_to(st) -> str:
+    """Where sign-in notices go ([email] login_alert_to in Secrets), or "" when they're off."""
+    try:
+        to = str(dict(st.secrets.get("email", {})).get("login_alert_to", "")).strip()
+    except Exception:
+        return ""
+    return to if EMAIL_RE.match(to) else ""
+
+
+def device(user_agent: str) -> str:
+    """'Chrome on Mac' from a browser's user-agent string; nothing more precise is kept."""
+    ua = user_agent or ""
+    browser = next((n for k, n in (("Edg/", "Edge"), ("OPR/", "Opera"), ("Firefox/", "Firefox"), ("CriOS", "Chrome"),
+                                   ("Chrome/", "Chrome"), ("Safari/", "Safari")) if k in ua), "a browser")
+    system = next((n for k, n in (("iPhone", "iPhone"), ("iPad", "iPad"), ("Android", "Android"), ("Windows", "Windows"),
+                                  ("Macintosh", "Mac"), ("Linux", "Linux")) if k in ua), "")
+    return f"{browser} on {system}" if system else browser
+
+
+def login_alert(cfg: dict, to: str, user: str, when: str, where: str = "") -> tuple[bool, str]:
+    """One short notice to the app's owner that someone signed in. It goes to the owner's own address, so test mode
+    (which protects customers) doesn't apply; it says who and when, and nothing about the data."""
+    subject = f"Saffron Valley app: {user} signed in"
+    text = (f"{user} signed in to the Saffron Valley collections app at {when} IST" + (f", using {where}" if where else "")
+            + ".\n\nAn automatic notice from the app. You get one each time someone other than admin signs in.")
+    html = (f"<p><b>{user}</b> signed in to the Saffron Valley collections app at {when} IST"
+            + (f", using {where}" if where else "") + ".</p><p style='color:#6e6e73'>An automatic notice from the app. "
+            "You get one each time someone other than admin signs in.</p>")
+    return send(cfg, to, subject, text, html, timeout=10)

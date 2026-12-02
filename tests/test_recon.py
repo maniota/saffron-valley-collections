@@ -500,6 +500,29 @@ def test_only_the_admin_sends_and_only_to_resend():
     assert re.search(r'disabled=not \(ok and is_admin and confirm and send_to\)', app)
 
 
+def test_sign_in_notice_goes_only_to_the_owner(monkeypatch):
+    """Someone other than admin signs in: one short notice to the owner's address, even in test mode."""
+    import pathlib
+    import mailer
+    cfg = dict(key="re_test", sender="App <app@example.com>", test_mode=True, test_recipient="me@example.com")
+    sent = []
+    monkeypatch.setattr(mailer, "send", lambda c, to, subject, text, html, **k: sent.append((to, subject, text)) or (True, "id"))
+    assert mailer.login_alert(cfg, "owner@example.com", "reviewer", "02 Dec 2026, 02:10", "Chrome on Mac") == (True, "id")
+    to, subject, text = sent[0]
+    assert to == "owner@example.com" and subject == "Saffron Valley app: reviewer signed in"
+    assert "02 Dec 2026, 02:10 IST" in text and "Chrome on Mac" in text
+    ua = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0 Safari/537.36"
+    assert mailer.device(ua) == "Chrome on Mac" and mailer.device("") == "a browser"
+
+    class St:
+        secrets = {"email": {"login_alert_to": "not an address"}}
+    assert mailer.login_alert_to(St) == ""
+    St.secrets = {"email": {"login_alert_to": "owner@example.com"}}
+    assert mailer.login_alert_to(St) == "owner@example.com"
+    app = (pathlib.Path(__file__).resolve().parent.parent / "app.py").read_text()
+    assert 'if user != "admin" and not st.session_state.get("login_alerted"):' in app
+
+
 def test_invoice_summary_pdf_uses_only_register_figures(o):
     """A Tally invoice gets a one-page summary PDF with its own figures from the sales register and the ledger."""
     from recon import invoice_pdf, outreach
